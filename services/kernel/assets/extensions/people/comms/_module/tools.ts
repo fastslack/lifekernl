@@ -440,16 +440,20 @@ export function commsTools(service: CommsService): ToolDefinition[] {
         signature: z.string().optional().describe("Update email signature"),
         provider_config: z.string().optional().describe("Update provider config (JSON string)"),
         is_default: z.boolean().optional().describe("Set as default account"),
+        mail_agent_id: z.string().optional().describe("Agent that handles this account's incoming mail: every new mail that is not spam wakes it. Empty string = back to the office router"),
       }),
-      handler: async ({ id, is_default, provider_config, ...rest }) => {
+      handler: async ({ id, is_default, provider_config, mail_agent_id, ...rest }) => {
         const changes: Record<string, unknown> = { ...rest };
         if (is_default !== undefined) changes.is_default = is_default ? 1 : 0;
         if (provider_config !== undefined) changes.provider_config = provider_config;
 
         const account = service.updateAccount(id, changes as Parameters<typeof service.updateAccount>[1]);
         if (!account) return errorResult(`Account not found: ${id}`);
+        const mailAgent = mail_agent_id === undefined ? undefined : service.setAccountAgent(id, mail_agent_id);
+        if (mailAgent === null) return errorResult(`No active agent with id ${mail_agent_id}; the account's mail still goes where it went.`);
         return textResult(
           `Account updated:\n` +
+          (mailAgent === undefined ? "" : `  Incoming mail: ${mailAgent || "office router"}\n`) +
           `  ID: ${account.id}\n` +
           `  Label: ${account.label}\n` +
           `  Email: ${account.email}\n` +

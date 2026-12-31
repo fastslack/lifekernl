@@ -176,7 +176,7 @@ describe("email:triage driver with the spam filter", () => {
     const driver = commsAgentDrivers({
       db: () => db as any, service: () => null, triage: () => triage, events: () => null, notifier: () => null,
       agenda: () => null,
-      office: () => ({ routerName: () => "R", drainQueued: () => 0, letterFor: (m: any) => { letters.push(m.source_id); return "sent"; } }) as any,
+      office: () => ({ routerName: () => "R", accountAgentId: () => "", drainQueued: () => 0, letterFor: (m: any) => { letters.push(m.source_id); return "sent"; } }) as any,
       spam: () => spam,
     }).find((d) => d.handler === "email:triage")!;
     const out = await driver.run();

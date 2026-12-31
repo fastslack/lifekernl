@@ -2,16 +2,18 @@
 import { describe, it, expect, beforeEach, afterEach } from "bun:test";
 import { Database } from "bun:sqlite";
 import { MailOfficeDispatch } from "../assets/extensions/people/comms/_module/mail-office-dispatch.js";
+import { CommsService } from "../assets/extensions/people/comms/_module/service.js";
+import { EventBus } from "../src/core/event-bus.js";
 import { commsMigrations } from "../assets/extensions/people/comms/_module/migrations.js";
 
 let db: Database;
-let posts: Array<{ to: string; subject: string; body: string }>;
+let posts: Array<{ to: string; subject: string; body: string; project?: string | null }>;
 const agents = {
   listAgents: () => [
     { id: "triage", name: "Email Triage", builtin_handler: "email:triage" },
     { id: "tob", name: "Tobias", builtin_handler: null },
   ],
-  postToColleague: (i: any) => { posts.push({ to: i.to_agent_id, subject: i.subject, body: i.body }); return { message: { id: `m${posts.length}` } }; },
+  postToColleague: (i: any) => { posts.push({ to: i.to_agent_id, subject: i.subject, body: i.body, project: i.project_id }); return { message: { id: `m${posts.length}` } }; },
 };
 const mail = { source_table: "communications" as const, source_id: "c1", thread_key: "conv-1", comm_thread_id: "conv-1", subject: "Propuesta", from: "ana@x.com", urgency: "high", summary: "Pide presupuesto", agenda: { created: 1, updated: 0, skipped: 0, lines: ["evento «Call» 2030-10-02 10:00"] } };
 
@@ -195,5 +197,59 @@ describe("MailOfficeDispatch", () => {
     db.prepare("UPDATE mail_office_letters SET created_at = ? WHERE status = 'sent'").run(new Date(Date.now() - 36 * 3600_000).toISOString());
     expect(d.drainQueued()).toBe(0);
     expect(posts.length).toBe(1);
+  });
+});
+
+describe("a mail account assigned to one agent", () => {
+  let active: boolean;
+  const withBuyer = {
+    ...agents,
+    listAgents: () => [...agents.listAgents(), ...(active ? [{ id: "buyer", name: "Compras", builtin_handler: null }] : [])],
+  };
+  beforeEach(() => {
+    active = true;
+    db.run("DROP TABLE app_settings");
+    db.run("CREATE TABLE app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL)");
+    db.run("CREATE TABLE agents (id TEXT PRIMARY KEY, name TEXT, active INTEGER)");
+    db.run("INSERT INTO agents VALUES ('buyer','Compras',1), ('gone','Old',0)");
+    db.run("CREATE TABLE communications (id TEXT PRIMARY KEY, account_id TEXT)");
+    db.run("INSERT INTO communications VALUES ('c1','trade'), ('c2','info')");
+  });
+  const service = () => new CommsService(db as any, new EventBus());
+  const d = () => new MailOfficeDispatch(db as any, () => withBuyer);
+
+  it("goes to that agent, and other accounts still go to the router", () => {
+    expect(service().setAccountAgent("trade", "buyer")).toBe("Compras");
+    d().letterFor(mail);
+    d().letterFor({ ...mail, source_id: "c2" });
+    expect(posts.map((p) => p.to)).toEqual(["buyer", "tob"]);
+  });
+
+  it("carries the project the account is linked to, unless several share it", () => {
+    db.run("CREATE TABLE project_links (project_id TEXT, kind TEXT, ref_id TEXT)");
+    db.run("INSERT INTO project_links VALUES ('shop','email_account','comms:trade')");
+    service().setAccountAgent("trade", "buyer");
+    d().letterFor(mail);
+    db.run("INSERT INTO project_links VALUES ('other','email_account','comms:trade')");
+    db.run("INSERT INTO communications VALUES ('c3','trade')");
+    d().letterFor({ ...mail, source_id: "c3" });
+    expect(posts.map((p) => p.project)).toEqual(["shop", null]);
+  });
+
+  it("waits for its agent instead of falling back to the router", () => {
+    service().setAccountAgent("trade", "buyer");
+    active = false;
+    expect(d().letterFor(mail)).toBe("queued-retry");
+    active = true;
+    expect(d().drainQueued()).toBe(1);
+    expect(posts.map((p) => p.to)).toEqual(["buyer"]);
+  });
+
+  it("refuses an agent that is not there and can be undone", () => {
+    expect(service().setAccountAgent("trade", "gone")).toBeNull();
+    service().setAccountAgent("trade", "buyer");
+    expect(service().setAccountAgent("trade", "")).toBe("");
+    d().letterFor(mail);
+    expect(posts.map((p) => p.to)).toEqual(["tob"]);
   });
 });

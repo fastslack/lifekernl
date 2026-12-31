@@ -382,7 +382,10 @@ export function commsAgentDrivers(deps: CommsDriverDeps): AgentDriver[] {
 
         // Auto-draft for every attention_needed across both sources, then
         // hand the mail to the office router as a letter from this agent.
-        const needAttention = results.filter((r) => r.attention_needed && !spamIds.has(r.gmail_id));
+        // An account assigned to an agent hands over every mail that is not spam: that agent decides what needs an
+        // answer and writes it, so no draft is made here.
+        const assigned = new Set(office ? [...commsIds].filter((id) => office.accountAgentId({ source_table: "communications", source_id: id })) : []);
+        const needAttention = results.filter((r) => (r.attention_needed || assigned.has(r.gmail_id)) && !spamIds.has(r.gmail_id));
         let draftsCreated = 0;
         let draftErrors = 0;
         let lettersSent = 0;
@@ -397,9 +400,11 @@ export function commsAgentDrivers(deps: CommsDriverDeps): AgentDriver[] {
 
           let draftId: string | undefined;
           try {
-            if (fromGmail) draftId = await triageService.generateDraft(fromGmail);
-            else if (fromComms) draftId = await triageService.generateDraftForComm(fromComms);
-            draftsCreated++;
+            if (!assigned.has(r.gmail_id)) {
+              if (fromGmail) draftId = await triageService.generateDraft(fromGmail);
+              else if (fromComms) draftId = await triageService.generateDraftForComm(fromComms);
+              draftsCreated++;
+            }
           } catch (err) {
             draftErrors++;
             log.warn(`EmailTriage: draft failed for ${r.gmail_id}`, err);
