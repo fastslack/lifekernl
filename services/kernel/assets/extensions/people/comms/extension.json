@@ -3,7 +3,7 @@
   "id": "com.kernl.comms",
   "slug": "comms",
   "name": "Comms",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "type": "module",
   "description": "Unified communications: emails, threads, accounts, campaigns, templates.",
   "author": "LifeKernl",

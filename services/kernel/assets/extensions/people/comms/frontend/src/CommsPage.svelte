@@ -97,8 +97,13 @@
   }
 
   let loadingMore = false;
+  /** Whether the end of the list is on screen. */
+  let atEnd = false;
+  // The observer only speaks when that changes, so a page that arrives with the
+  // end still on screen, or was dropped for a reload, has to ask again here.
+  $: if (atEnd && more && !loading && !loadingMore && rows) setTimeout(loadMore, 60); // once the observer has seen the new rows
   async function loadMore() {
-    if (loadingMore || !more) return;
+    if (loadingMore || loading || !more || !atEnd) return;
     loadingMore = true;
     const mine = ticket;
     try {
@@ -113,9 +118,9 @@
 
   /** Reaching the end of the list loads the next page; the button stays for the keyboard. */
   function onVisible(node: HTMLElement) {
-    const seen = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) void loadMore(); });
+    const seen = new IntersectionObserver((es) => { atEnd = es[es.length - 1]!.isIntersecting; });
     seen.observe(node);
-    return { destroy: () => seen.disconnect() };
+    return { destroy: () => { atEnd = false; seen.disconnect(); } };
   }
 
   async function leave(): Promise<boolean> {

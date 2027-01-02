@@ -39,6 +39,7 @@ const es: Dict = {
 
   "field.channel": "Canal",
   "field.from": "De",
+  "field.from.default": "Cuenta predeterminada",
   "field.to": "Para",
   "field.cc": "CC",
   "field.bcc": "CCO",

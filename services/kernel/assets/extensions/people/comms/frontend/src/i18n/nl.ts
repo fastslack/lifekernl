@@ -39,6 +39,7 @@ const nl: Dict = {
 
   "field.channel": "Kanaal",
   "field.from": "Van",
+  "field.from.default": "Standaardaccount",
   "field.to": "Aan",
   "field.cc": "CC",
   "field.bcc": "BCC",
