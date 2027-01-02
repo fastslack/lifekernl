@@ -39,6 +39,7 @@ const en: Dict = {
 
   "field.channel": "Channel",
   "field.from": "From",
+  "field.from.default": "Default account",
   "field.to": "To",
   "field.cc": "CC",
   "field.bcc": "BCC",

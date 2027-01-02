@@ -33,6 +33,7 @@
           <em role="alert">{$t('common.error', { message: accountsError })}</em>
         {:else}
           <select id="comm-from" bind:value={fields.account_id}>
+            {#if !fields.account_id}<option value="">{$t('field.from.default')}</option>{/if}
             {#each senders as a (a.id)}<option value={a.id}>{senderLabel(a)}</option>{/each}
           </select>
         {/if}

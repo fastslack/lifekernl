@@ -52,7 +52,7 @@
   $: dirty = editable && !sameFields(fields, saved);
   $: inbound = comm?.direction === 'inbound';
   $: account = accounts.find((a) => a.id === comm?.account_id);
-  $: ownAddress = account ? senderLabel(account) : detail?.account?.email ?? '';
+  $: ownAddress = account ? senderLabel(account) : detail?.account?.email ?? (editable || comm?.status === 'ready' ? $t('field.from.default') : '');
 
   async function load(commId: string) {
     if (detail?.comm?.id !== commId) { loading = true; detail = null; preview = false; say(''); }
