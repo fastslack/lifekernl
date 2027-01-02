@@ -55,6 +55,7 @@ const es: Dict = {
   "nav.back": "← Volver",
 
   "field.channel": "Canal",
+  "field.from": "De",
   "field.to": "Para",
   "field.cc": "CC",
   "field.bcc": "CCO",

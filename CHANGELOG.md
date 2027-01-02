@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An email can be sent from its own page, and you choose the account.** The
+  Send button was hidden exactly when a message was ready to go, and nothing
+  said which account it would leave from. Compose and the draft page now show
+  the sender; a new message starts on the mailbox you are in, and a reply on the
+  one that received the email. Marking a draft as ready also keeps what you had
+  not saved yet.
 - **The inbox moves on as soon as you approve or reject.** It used to wait for
   the send to finish, and then could jump away from the item you were reading.
   The row now shows the decision in progress, and a failed one tells you which

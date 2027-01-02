@@ -6,11 +6,12 @@
   import KpiCard from '$shared/components/KpiCard.svelte';
   import Badge from '$shared/components/Badge.svelte';
   import { formatFileSize } from '$shared/utils';
-  import { onDestroy } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import { createI18n } from '$shared/i18n';
   import { dicts, codeLabel, fmtTime } from './i18n/index.js';
   import { COMM_STATUS_COL, CHAN_COL } from './constants';
   import { sanitizeHtml, escapeHtml } from '$shared/sanitize';
+  import { senderLabel, senderOptions, type SenderAccount } from './senders';
   import type { ExtPageContext } from '$shared/types';
 
   export let ctx: ExtPageContext;
@@ -37,6 +38,15 @@
   let loading = true;
   let error = '';
 
+  let accounts: SenderAccount[] = [];
+  let accountsError = '';
+  let accountId = '';
+  $: senders = senderOptions(accounts, accountId);
+  onMount(async () => {
+    try { accounts = await ctx.fetchJson('/api/dashboard/comms/accounts'); }
+    catch (e: any) { accountsError = e.message; }
+  });
+
   let subject = '';
   let body = '';
   let recipientsTo = '';
@@ -57,6 +67,7 @@
     try {
       commData = await getCommDetail(id);
       const c = commData.comm;
+      accountId = c.account_id ?? '';
       subject = c.subject ?? '';
       body = c.body ?? '';
       recipientsTo = c.recipients_to ?? '';
@@ -72,11 +83,19 @@
   $: contact = commData?.contact;
   $: task = commData?.task;
   $: editable = comm?.status === 'draft' || comm?.status === 'failed';
+  // A ready message is locked for editing but still has actions: send it, or
+  // take it back to draft.
+  $: actionable = editable || comm?.status === 'ready';
+
+  const edited = () => ({
+    subject, body, recipients_to: recipientsTo, recipients_cc: recipientsCc, recipients_bcc: recipientsBcc,
+    ...(comm?.channel === 'email' && accountId ? { account_id: accountId } : {}),
+  });
 
   async function doSave() {
     saving = true; saveKind = ''; saveStatus = $t('edit.saving');
     try {
-      await updateComm({ id, subject, body, recipients_to: recipientsTo, recipients_cc: recipientsCc, recipients_bcc: recipientsBcc });
+      await updateComm({ id, ...edited() });
       saveKind = 'ok'; saveStatus = $t('edit.saved');
       setTimeout(() => { saveStatus = ''; }, 3000);
     } catch (e: any) {
@@ -87,7 +106,8 @@
   async function doSetStatus(newStatus: string) {
     saveKind = ''; saveStatus = $t('edit.updating');
     try {
-      await updateComm({ id, status: newStatus });
+      // What is on screen goes along: marking ready must not drop unsaved edits.
+      await updateComm({ id, ...(editable ? edited() : {}), status: newStatus });
       await loadComm();
       saveStatus = $t('edit.updated', { status: codeLabel($t, 'status.', newStatus) });
     } catch (e: any) { saveKind = 'err'; saveStatus = $t('common.error', { message: e.message }); }
@@ -129,6 +149,20 @@
       <label class="editor-label">{$t('field.subject')}</label>
       <input class="editor-input" bind:value={subject} disabled={!editable} />
     </div>
+
+    <!-- From -->
+    {#if comm.channel === 'email'}
+      <div class="editor-field">
+        <label class="editor-label" for="edit-from">{$t('field.from')}</label>
+        {#if senders.length}
+          <select id="edit-from" class="search-input" style="width:100%" bind:value={accountId} disabled={!editable}>
+            {#each senders as a (a.id)}<option value={a.id}>{senderLabel(a)}</option>{/each}
+          </select>
+        {:else if accountsError}
+          <div style="color:var(--red);font-size:12px">{$t('common.error', { message: accountsError })}</div>
+        {/if}
+      </div>
+    {/if}
 
     <!-- To -->
     <div class="editor-field">
@@ -172,9 +206,9 @@
     {/if}
 
     <!-- Actions -->
-    {#if editable}
+    {#if actionable}
       <div class="editor-actions">
-        <button class="editor-save-btn" on:click={doSave} disabled={saving}>{$t('edit.save')}</button>
+        {#if editable}<button class="editor-save-btn" on:click={doSave} disabled={saving}>{$t('edit.save')}</button>{/if}
         {#if comm.status === 'draft'}
           <button class="editor-status-btn ready" on:click={() => doSetStatus('ready')}>{$t('edit.markready')}</button>
         {:else if comm.status === 'ready' || comm.status === 'failed'}
