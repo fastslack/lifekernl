@@ -1362,7 +1362,7 @@ const en = {
   "office.ext.remove": "Remove",
   "office.ext.remove_named": "Remove {name}",
   "office.ext.none": "This office has no extensions yet.",
-  "office.ext.pick": "Choose an extension…",
+  "office.ext.pick": "Choose one…",
   "office.ext.add": "Add",
   "office.ext.help": "Adding one shows its tabs and its page here. What each agent may use is set on the agent.",
   "office.panel.tabs_label": "Office sections",

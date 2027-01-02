@@ -1364,7 +1364,7 @@ const es: Record<I18nKey, string> = {
   "office.ext.remove": "Quitar",
   "office.ext.remove_named": "Quitar {name}",
   "office.ext.none": "Esta oficina todavía no tiene extensiones.",
-  "office.ext.pick": "Elegí una extensión…",
+  "office.ext.pick": "Elegí una…",
   "office.ext.add": "Agregar",
   "office.ext.help": "Al agregarla, sus pestañas y su página aparecen acá. Qué puede usar cada agente se elige en el agente.",
   "office.panel.tabs_label": "Secciones de la oficina",

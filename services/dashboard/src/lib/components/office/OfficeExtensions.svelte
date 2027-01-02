@@ -71,7 +71,7 @@
 	{/each}
 	{#if addable.length}
 		<form class="oex-add" on:submit|preventDefault={() => addId && change(() => put(path(addId), {}))}>
-			<select class="k-input" bind:value={addId} aria-label={$t('office.ext.pick')} disabled={busy}>
+			<select class="k-input" bind:value={addId} aria-label={$t('office.ext.title')} disabled={busy}>
 				<option value="">{$t('office.ext.pick')}</option>
 				{#each addable as x (x.id)}<option value={x.id}>{x.name}</option>{/each}
 			</select>

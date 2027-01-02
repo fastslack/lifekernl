@@ -17,8 +17,8 @@ import { PROTECTED_BUILTIN_HANDLERS, PROTECTED_AGENT_NAMES } from "../protected-
 /** How long a new office may still move to a bigger lot while its agents arrive. */
 const LOT_SETTLE_MS = 10 * 60_000;
 
-/** What an office takes. Skills go to agents; themes, menus and drivers belong to the whole kernel. */
-const OFFICE_EXTENSION_TYPES = ["module", "channel", "office", "agent-bundle", "flow"];
+/** What an office takes. Skills go to agents, offices and bundles bring their own team, themes and drivers belong to the whole kernel. */
+const OFFICE_EXTENSION_TYPES = ["module", "channel"];
 
 /**
  * Offices (flows) and the home directory every agent in one inherits.

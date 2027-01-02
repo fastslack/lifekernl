@@ -1358,7 +1358,7 @@ const nl: Record<I18nKey, string> = {
   "office.ext.remove": "Verwijderen",
   "office.ext.remove_named": "{name} verwijderen",
   "office.ext.none": "Dit kantoor heeft nog geen extensies.",
-  "office.ext.pick": "Kies een extensie…",
+  "office.ext.pick": "Kies er een…",
   "office.ext.add": "Toevoegen",
   "office.ext.help": "Na toevoegen staan de tabbladen en pagina hier. Wat een agent mag gebruiken, stel je in bij de agent.",
   "office.panel.tabs_label": "Onderdelen van het kantoor",

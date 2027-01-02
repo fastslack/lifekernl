@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { addableExtensions, officeExtensionRows } from './office-extensions.js';
 
 const x = (id: string, type = 'module', status = 'active') => ({ id, name: id.toUpperCase(), type, status });
-const all = [x('c'), x('a'), x('b'), x('s', 'skill'), x('t', 'theme'), x('off', 'module', 'disabled')];
+const all = [x('c'), x('a'), x('b'), x('s', 'skill'), x('t', 'theme'), x('off', 'module', 'disabled'), { ...x('growth'), manifest: { office: 'office/growth.json' } }];
 
 describe('office extensions', () => {
 	it('lists the creator first and drops what is not installed', () => {

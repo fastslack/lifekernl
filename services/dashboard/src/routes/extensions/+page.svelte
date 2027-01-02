@@ -4829,7 +4829,7 @@
     border-radius: 4px; padding: 0 5px;
   }
   .grid-sec-rule { flex: 1; height: 1px; background: var(--border); }
-  .card-offices { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 10px; }
+  .card-offices { display: flex; flex-wrap: wrap; gap: 6px; }
   .card-offices a { font-size: 12.5px; color: var(--text-1); text-decoration: none; background: var(--surface-2); border-radius: 6px; padding: 3px 8px; }
   .card-offices a:hover { background: var(--surface-3); }
   .grid-sec-icon { font-size: 14px; }
