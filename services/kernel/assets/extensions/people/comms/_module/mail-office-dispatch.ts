@@ -9,7 +9,7 @@ import type { AgendaWriteResult } from "./agenda-writer.js";
 
 export interface AgentsLike {
   listAgents(f?: { active?: boolean }): Array<{ id: string; name: string; builtin_handler?: string | null }>;
-  postToColleague(i: { from_agent_id: string; to_agent_id: string; subject: string; body: string }): { message: { id: string } | null; error?: string };
+  postToColleague(i: { from_agent_id: string; to_agent_id: string; subject: string; body: string; project_id?: string | null }): { message: { id: string } | null; error?: string };
 }
 
 export interface MailForOffice {
@@ -51,6 +51,9 @@ function setting(db: SqliteDb, key: string, fallback: string): string {
   }
 }
 
+/** app_settings key naming the agent that handles one mail account's mail instead of the router. */
+export const accountAgentKey = (accountId: string): string => `mail_office.account_agent.${accountId}`;
+
 function readPayload(raw: string): MailForOffice | null {
   try {
     const m = JSON.parse(raw) as Partial<MailForOffice> | null;
@@ -68,6 +71,29 @@ export class MailOfficeDispatch {
   /** Name of the agent that receives the letters (configurable). */
   routerName(): string {
     return setting(this.db, "mail_office.router_agent", "Tobias");
+  }
+
+  /** Id of the agent the mail's account is assigned to, or "" when it goes to the router like any other. */
+  accountAgentId(mail: Pick<MailForOffice, "source_table" | "source_id">): string {
+    if (mail.source_table !== "communications") return "";
+    try {
+      const row = this.db.prepare("SELECT account_id FROM communications WHERE id = ?").get(mail.source_id) as { account_id: string | null } | undefined;
+      return row?.account_id ? setting(this.db, accountAgentKey(row.account_id), "") : "";
+    } catch {
+      return "";
+    }
+  }
+
+  /** The project the mail's account belongs to, when it is linked to exactly one. */
+  private projectId(sourceId: string): string | null {
+    try {
+      const rows = this.db.prepare(
+        "SELECT DISTINCT l.project_id FROM project_links l JOIN communications c ON l.ref_id = 'comms:' || c.account_id WHERE c.id = ? AND l.kind = 'email_account'",
+      ).all(sourceId) as Array<{ project_id: string }>;
+      return rows.length === 1 ? rows[0]!.project_id : null;
+    } catch {
+      return null;
+    }
   }
 
   private cap(): number {
@@ -151,8 +177,10 @@ export class MailOfficeDispatch {
     const svc = this.agents();
     if (!svc) return null;
     const all = svc.listAgents({ active: true });
+    // An assigned account never falls back to the router: its letter waits until the agent is active again.
+    const assigned = this.accountAgentId(mail);
     const routerName = this.routerName();
-    const router = all.find((a) => a.name === routerName);
+    const router = all.find((a) => (assigned ? a.id === assigned : a.name === routerName));
     const sender = all.find((a) => a.builtin_handler === "email:triage");
     if (!router || !sender) return null;
 
@@ -180,7 +208,9 @@ export class MailOfficeDispatch {
       read,
     ].join("\n");
 
-    const res = svc.postToColleague({ from_agent_id: sender.id, to_agent_id: router.id, subject: (mail.subject ?? "").slice(0, 200) || "(sin asunto)", body });
+    const res = svc.postToColleague({ from_agent_id: sender.id, to_agent_id: router.id, subject: (mail.subject ?? "").slice(0, 200) || "(sin asunto)", body,
+      // The assigned agent works for the account's project; the router serves them all.
+      ...(assigned ? { project_id: this.projectId(mail.source_id) } : {}) });
     if (!res.message) {
       log.warn(`MailOfficeDispatch: post failed for ${mail.source_id}: ${res.error ?? "unknown"}`);
       return null;

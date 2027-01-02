@@ -241,7 +241,7 @@ describe("email:triage driver", () => {
     };
     const officeStub = {
       routerName: () => "Tobias",
-      drainQueued: () => 0,
+      accountAgentId: () => "", drainQueued: () => 0,
       letterFor: (m: any) => { letters.push(m); return "sent" as const; },
     };
 
@@ -283,13 +283,37 @@ describe("email:triage driver", () => {
     const driver = commsAgentDrivers({
       db: () => db as any, service: () => null, triage: () => triage, events: () => null, notifier: () => null,
       agenda: () => null,
-      office: () => ({ routerName: () => "Tobias", drainQueued: () => 0, letterFor: (m: any) => { letters.push(m); return "sent"; } }) as any,
+      office: () => ({ routerName: () => "Tobias", accountAgentId: () => "", drainQueued: () => 0, letterFor: (m: any) => { letters.push(m); return "sent"; } }) as any,
     }).find((d) => d.handler === "email:triage")!;
     await driver.run();
     expect(letters.length).toBe(1);
     expect(letters[0].source_table).toBe("google_emails");
     expect(letters[0].date).toBe(date);
     expect(letters[0].body_excerpt).toBe("B".repeat(1500));
+  });
+
+  it("an assigned account hands over every mail that is not spam, with no draft of its own", async () => {
+    insertInbound(db, "sup", {});
+    insertInbound(db, "junk", {});
+    insertInbound(db, "other", {});
+    const triage = new EmailTriageService(db as any, {} as any);
+    triage.classifyBatch = async (rows) =>
+      rows.map((r) => ({ gmail_id: r.gmail_id, urgency: "low", attention_needed: false, summary: "s", agenda_items: [] }));
+    let drafts = 0;
+    triage.generateDraftForComm = async () => { drafts++; return "d"; };
+    const letters: any[] = [];
+    const driver = commsAgentDrivers({
+      db: () => db as any, service: () => null, triage: () => triage, events: () => null, notifier: () => null, agenda: () => null,
+      spam: () => ({ apply: async () => ({ spamIds: new Set(["junk"]), moved: 1, flagged: 0, failed: 0 }) }) as any,
+      office: () => ({
+        routerName: () => "Tobias", drainQueued: () => 0, letterFor: (m: any) => { letters.push(m); return "sent"; },
+        accountAgentId: (m: any) => (m.source_id === "other" ? "" : "buyer"),
+      }) as any,
+    }).find((d) => d.handler === "email:triage")!;
+    await driver.run();
+    expect(letters.map((l) => l.source_id)).toEqual(["sup"]);
+    expect(letters[0].draft_comm_id).toBeUndefined();
+    expect(drafts).toBe(0);
   });
 
   it("notifies once per day when the office cap is hit", async () => {
@@ -301,7 +325,7 @@ describe("email:triage driver", () => {
     triage.generateDraftForComm = async () => "d";
     const sent: any[] = [];
     const notifier = { send: async (m: any) => { sent.push(m); } };
-    const office = { routerName: () => "Tobias", drainQueued: () => 0, letterFor: () => "capped" as const };
+    const office = { routerName: () => "Tobias", accountAgentId: () => "", drainQueued: () => 0, letterFor: () => "capped" as const };
     const mk = () => commsAgentDrivers({
       db: () => db as any, service: () => null, triage: () => triage, events: () => null,
       notifier: () => notifier as any, agenda: () => null, office: () => office as any,
@@ -319,7 +343,7 @@ describe("email:triage driver", () => {
 
   it("drains queued letters even when there is nothing new to classify", async () => {
     let drains = 0;
-    const office = { routerName: () => "Tobias", drainQueued: () => { drains++; return 3; }, letterFor: () => "sent" as const };
+    const office = { routerName: () => "Tobias", accountAgentId: () => "", drainQueued: () => { drains++; return 3; }, letterFor: () => "sent" as const };
     const triage = new EmailTriageService(db as any, {} as any);
     const driver = commsAgentDrivers({
       db: () => db as any, service: () => null, triage: () => triage, events: () => null,
@@ -383,7 +407,7 @@ describe("email:triage driver", () => {
     const driver = commsAgentDrivers({
       db: () => db as any, service: () => null, triage: () => triage, events: () => null, notifier: () => null,
       agenda: () => ({ write: (src: any) => { writes.push(src); return { created: 1, updated: 0, skipped: 0, lines: [] }; } }) as any,
-      office: () => ({ routerName: () => "Tobias", drainQueued: () => 0, letterFor: (m: any) => { letters.push(m); return "sent"; } }) as any,
+      office: () => ({ routerName: () => "Tobias", accountAgentId: () => "", drainQueued: () => 0, letterFor: (m: any) => { letters.push(m); return "sent"; } }) as any,
     }).find((d) => d.handler === "email:triage")!;
     await driver.run();
     expect(writes.length).toBe(1);

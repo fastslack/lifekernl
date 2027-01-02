@@ -28,6 +28,7 @@ import { GmailProvider } from "./providers/gmail-provider.js";
 import { ResendProvider } from "./providers/resend-provider.js";
 import { ImapSmtpProvider, type ImapSmtpConfig } from "./providers/imap-smtp-provider.js";
 import { renderTemplate, detectTemplateVariables } from "./template-engine.js";
+import { accountAgentKey } from "./mail-office-dispatch.js";
 import {
   quoteBody,
   parseMetadata,
@@ -1478,6 +1479,18 @@ export class CommsService {
     return (this.db
       .prepare("SELECT * FROM email_accounts WHERE lower(email) = lower(?) ORDER BY created_at ASC LIMIT 1")
       .get(email) as EmailAccount | undefined) ?? null;
+  }
+
+  /** Assign the account's incoming mail to one agent ("" = back to the office router). Returns the agent's name, or null when there is no such active agent. */
+  setAccountAgent(accountId: string, agentId: string): string | null {
+    if (!agentId) {
+      this.db.prepare("DELETE FROM app_settings WHERE key = ?").run(accountAgentKey(accountId));
+      return "";
+    }
+    const agent = this.db.prepare("SELECT name FROM agents WHERE id = ? AND active = 1").get(agentId) as { name: string } | undefined;
+    if (!agent) return null;
+    this.db.prepare("INSERT OR REPLACE INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)").run(accountAgentKey(accountId), agentId, isoNow());
+    return agent.name;
   }
 
   updateAccount(
