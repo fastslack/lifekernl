@@ -7,21 +7,13 @@ const nl: Dict = {
   "loading.comms": "Communicatie laden...",
 
   "kpi.drafts": "Concepten",
-  "kpi.sent30": "Verzonden (30d)",
   "kpi.archived": "Gearchiveerd",
   "kpi.failed": "Mislukt",
-  "kpi.status": "Status",
-  "kpi.contact": "Contact",
   "kpi.task": "Taak",
 
-  "tab.drafts": "Concepten",
   "tab.sent": "Verzonden",
-  "tab.search": "Zoeken",
   "tab.accounts": "Accounts",
 
-  "empty.drafts": "Geen concepten",
-  "empty.sent": "Geen verzonden berichten",
-  "empty.search": "Zoek in je Gmail-inbox",
   "empty.accounts": "Geen accounts ingesteld",
 
   "common.nosubject": "(geen onderwerp)",
@@ -32,12 +24,6 @@ const nl: Dict = {
   "common.cancel": "Annuleren",
   "common.error": "Fout: {message}",
 
-  "search.placeholder": "Zoek in Gmail-inbox...",
-  "search.button": "Zoeken",
-
-  "account.connected": "verbonden",
-  "account.disconnected": "niet verbonden",
-
   "status.draft": "concept",
   "status.ready": "klaar",
   "status.sending": "bezig met verzenden",
@@ -45,9 +31,6 @@ const nl: Dict = {
   "status.failed": "mislukt",
   "status.archived": "gearchiveerd",
   "status.pending": "in afwachting",
-
-  "direction.inbound": "inkomend",
-  "direction.outbound": "uitgaand",
 
   "channel.email": "e-mail",
 
@@ -62,14 +45,12 @@ const nl: Dict = {
   "field.subject": "Onderwerp",
   "field.body": "Bericht",
 
-  "compose.title": "Opstellen",
   "compose.sub": "Nieuw bericht",
   "compose.body.placeholder": "Schrijf je bericht...",
   "compose.error.body": "Het bericht is verplicht",
   "compose.creating": "Aanmaken...",
   "compose.save": "Opslaan als concept",
 
-  "edit.title": "Concept bewerken",
   "edit.loading": "Concept laden...",
   "edit.tab.edit": "Bewerken",
   "edit.tab.preview": "Voorbeeld",
@@ -85,9 +66,7 @@ const nl: Dict = {
   "edit.sending": "Verzenden...",
   "edit.sent": "Verzonden!",
   "edit.attachments": "Bijlagen ({n})",
-  "edit.timestamps": "Aangemaakt: {created} · Bijgewerkt: {updated}",
 
-  "thread.title": "Gesprek",
   "thread.count.one": "{n} bericht",
   "thread.count.other": "{n} berichten",
   "thread.loading": "Gesprek laden...",
@@ -101,6 +80,26 @@ const nl: Dict = {
   "campaign.kpi.failed": "Mislukt",
   "campaign.kpi.pending": "In afwachting",
   "campaign.empty": "Geen ontvangers in deze campagne",
+
+  "tab.all": "Alle",
+  "tab.ready": "Klaar",
+  "empty.list": "Niets hier",
+  "empty.search": "Geen bericht gevonden",
+  "search.placeholder": "Zoek op onderwerp, tekst of ontvanger",
+  "list.more": "Meer tonen",
+  "list.shown": "{n} van {total}",
+  "account.ok": "verbonden",
+  "account.read_only": "alleen ontvangen",
+  "account.needs_attention": "nakijken",
+  "account.counts": "{sent} verzonden · {drafts} concepten",
+  "message.empty": "Dit bericht heeft geen tekst.",
+  "message.pick": "Kies een bericht uit de lijst",
+  "edit.unsaved": "Niet-opgeslagen wijzigingen",
+  "discard.title": "Wijzigingen weggooien?",
+  "discard.body": "Dit bericht heeft wijzigingen die je niet hebt opgeslagen.",
+  "discard.ok": "Weggooien",
+  "thread.open": "Openen",
+  "campaign.recipients": "Ontvangers",
 };
 
 export default nl;

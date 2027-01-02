@@ -100,7 +100,7 @@ export function commsOperations(comms: CommsService, events?: EventBus | null): 
     }),
 
     "comms.search": (input) =>
-      comms.searchStored(pickArgs(input, { q: "string", channel: "string", status: "string", direction: "string", limit: "number" })),
+      comms.searchStored(pickArgs(input, { q: "string", channel: "string", status: "string", direction: "string", limit: "number", offset: "number" })),
 
     // The page sends `id`; `thread_id` is what the route has always read.
     "comms.thread": (input) => {

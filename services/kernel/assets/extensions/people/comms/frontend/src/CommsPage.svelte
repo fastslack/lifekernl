@@ -1,153 +1,287 @@
 <script lang="ts">
-  // /comms — migrated from services/dashboard/src/routes/comms/+page.svelte
-  // (Fase 2b). The shell keeps hydrating the comms store (comms WS channel)
-  // for this path; sub-pages are reached via ctx.navigate (Root re-routes).
-  import ViewHeader from '$shared/components/ViewHeader.svelte';
-  import Panel from '$shared/components/Panel.svelte';
-  import KpiCard from '$shared/components/KpiCard.svelte';
-  import Badge from '$shared/components/Badge.svelte';
-  import Empty from '$shared/components/Empty.svelte';
-  import { onDestroy } from 'svelte';
+  /*
+    /comms and everything under it that is about messages: the list on the
+    left, the open message (or a new one, or a conversation) on the right.
+    The page is one window tall; each side scrolls on its own. Root passes the
+    part of the URL after /comms, so links to one message keep working.
+  */
+  import { onDestroy, onMount } from 'svelte';
   import { createI18n } from '$shared/i18n';
+  import { confirm } from '$shared/feedback';
+  import { PageShell, StatTile, Card, Btn, PALETTE } from '$shared/components/page/index';
   import { dicts, codeLabel, fmtTime } from './i18n/index.js';
+  import { STATUS_HUE, hueOf, initials, personName, type Filter } from './list';
+  import type { SenderAccount } from './senders';
+  import MessagePane from './MessagePane.svelte';
+  import ComposePane from './ComposePane.svelte';
+  import ThreadPane from './ThreadPane.svelte';
   import type { ExtPageContext } from '$shared/types';
 
   export let ctx: ExtPageContext;
+  export let sub: { name: string; id: string } = { name: 'main', id: '' };
 
   const i18n = createI18n({ initial: ctx.locale, dicts, events: ctx.events });
   const t = i18n.t;
   const uiLocale = i18n.locale;
-  onDestroy(i18n.destroy);
+
+  interface Row {
+    id: string; channel: string; subject: string; direction: string; status: string;
+    recipients_to: string; contact_name: string; updated_at: string; sender?: string;
+  }
+  const PAGE = 50; // the most the kernel answers at once
 
   const comms = ctx.getStore('comms') as any;
+  /** Read right after an action, so the counts do not wait for the shell's next push. */
+  let fresh: any = null;
+  $: cm = fresh ?? $comms;
+  $: counts = (cm?.byStatus ?? null) as Record<string, number> | null;
+  $: total = cm?.kpis?.total as number | undefined;
+  $: accountStats = (cm?.accounts ?? []) as any[];
 
-  const searchCommsInbox = (query: string) =>
-    ctx.rpc('comms.search', { q: query }, () => ctx.fetchJson('/api/dashboard/comms/search?q=' + encodeURIComponent(query)));
+  let filter: Filter = 'draft';
+  let q = '';
+  let rows: Row[] = [];
+  let more = false;
+  let loading = true;
+  let error = '';
+  let ticket = 0;
+  let dirty = false;
+  /** What /comms itself shows: the first message of the list, until one is picked. */
+  let firstId = '';
 
-  $: cm = ($comms as any);
-  $: kpis = cm?.kpis ?? {};
-  // API shape: { pendingDrafts:[], recentSent:[], kpis:{total,drafts,sent,failed,...} }
-  $: drafts = (cm?.pendingDrafts ?? []) as any[];
-  $: sent = (cm?.recentSent ?? []) as any[];
-  $: accounts = (cm?.accounts ?? []) as any[];
+  let accounts: SenderAccount[] = [];
+  let accountsError = '';
 
-  let tab = 'drafts';
-  let searchQuery = '';
-  let searchResults: any[] = [];
-  let searching = false;
+  $: openId = sub.name === 'edit' ? sub.id : sub.name === 'main' ? firstId : '';
+  $: tileTotal = filter === 'all' ? total : counts?.[filter] ?? (counts ? 0 : undefined);
+  $: countLabel = filter === 'accounts' ? accounts.length
+    : loading ? '' : q.trim() || tileTotal === undefined || tileTotal <= rows.length ? `${rows.length}${more ? '+' : ''}`
+    : $t('list.shown', { n: rows.length, total: tileTotal });
 
-  async function doSearch() {
-    if (!searchQuery.trim()) { searchResults = []; return; }
-    searching = true;
-    try { searchResults = await searchCommsInbox(searchQuery); }
-    finally { searching = false; }
+  function fetchRows(offset: number): Promise<Row[]> {
+    const p: Record<string, unknown> = { limit: PAGE, offset };
+    if (q.trim()) p.q = q.trim();
+    if (filter !== 'all') p.status = filter;
+    return ctx.rpc('comms.search', p, () =>
+      ctx.fetchJson('/api/dashboard/comms/search?' + new URLSearchParams(Object.entries(p).map(([k, v]) => [k, String(v)]))));
   }
 
-  function openEditor(id: string) { ctx.navigate('/comms/edit/' + id); }
-  function openThread(threadId: string) { ctx.navigate('/comms/thread/' + threadId); }
-  function openCompose() { ctx.navigate('/comms/compose'); }
+  /** Load the list from the top, down to as many rows as were on screen (`keep`). */
+  async function load(keep = 0) {
+    if (filter === 'accounts') { loading = false; return; }
+    const mine = ++ticket;
+    if (!keep) { loading = true; rows = []; more = false; }
+    error = '';
+    try {
+      let got: Row[] = [];
+      let last = false;
+      do {
+        const page = await fetchRows(got.length);
+        if (mine !== ticket) return;
+        const next = merge(got, page);
+        last = page.length < PAGE || next.length === got.length;
+        got = next;
+      } while (!last && got.length < keep);
+      rows = got; more = !last;
+      if (!keep && !dirty) firstId = got[0]?.id ?? '';
+    } catch (e: any) {
+      if (mine === ticket) error = e.message;
+    } finally {
+      if (mine === ticket) loading = false;
+    }
+  }
+
+  function merge(a: Row[], b: Row[]): Row[] {
+    const seen = new Set(a.map((r) => r.id));
+    return [...a, ...b.filter((r) => !seen.has(r.id))];
+  }
+
+  let loadingMore = false;
+  async function loadMore() {
+    if (loadingMore || !more) return;
+    loadingMore = true;
+    const mine = ticket;
+    try {
+      const page = await fetchRows(rows.length);
+      if (mine !== ticket) return;
+      const next = merge(rows, page);
+      more = page.length === PAGE && next.length > rows.length;
+      rows = next;
+    } catch (e: any) { if (mine === ticket) { error = e.message; more = false; } }
+    finally { loadingMore = false; }
+  }
+
+  /** Reaching the end of the list loads the next page; the button stays for the keyboard. */
+  function onVisible(node: HTMLElement) {
+    const seen = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) void loadMore(); });
+    seen.observe(node);
+    return { destroy: () => seen.disconnect() };
+  }
+
+  async function leave(): Promise<boolean> {
+    if (!dirty) return true;
+    const ok = await confirm({ title: $t('discard.title'), body: $t('discard.body'), confirmLabel: $t('discard.ok'), danger: true });
+    if (ok) dirty = false;
+    return ok;
+  }
+  async function go(path: string) { if (await leave()) ctx.navigate(path); }
+
+  async function setFilter(f: Filter) {
+    // The accounts only replace the list: the open message, edits included, stays.
+    if (f === filter || (f !== 'accounts' && !(await leave()))) return;
+    filter = f;
+    // Back to the list itself, so the first message of the new filter opens.
+    if (sub.name !== 'main' && f !== 'accounts') ctx.navigate('/comms');
+    void load();
+  }
+
+  let searchTimer: ReturnType<typeof setTimeout>;
+  function onSearch() { clearTimeout(searchTimer); searchTimer = setTimeout(() => void load(), 250); }
+
+  async function loadAccounts() {
+    try { accounts = await ctx.fetchJson('/api/dashboard/comms/accounts'); accountsError = ''; }
+    catch (e: any) { accountsError = e.message; }
+  }
+
+  // The shell pushes this store when messages change: follow it without losing the place.
+  let settled = false;
+  const offStore = comms.subscribe(() => { fresh = null; if (settled) void load(Math.max(rows.length, 1)); });
+  onMount(async () => { void loadAccounts(); await load(); settled = true; });
+  onDestroy(() => { clearTimeout(searchTimer); ticket++; typeof offStore === 'function' ? offStore() : offStore.unsubscribe(); i18n.destroy(); });
+
+  async function refreshCounts() {
+    try { fresh = await ctx.fetchJson('/api/channel/comms'); } catch { /* the shell's push still comes */ }
+  }
+  const refresh = () => { void load(Math.max(rows.length, 1)); void refreshCounts(); };
+  function created(id: string) {
+    dirty = false; filter = 'draft'; q = '';
+    ctx.navigate('/comms/edit/' + id);
+    void load();
+    void refreshCounts();
+  }
+
+  const who = (r: Row) => r.contact_name || personName((r.direction === 'inbound' && r.sender) || r.recipients_to);
+
+  $: TILES = [
+    { id: 'all', color: PALETTE.sky, value: total, label: $t('tab.all') },
+    { id: 'draft', color: PALETTE.gold, value: counts?.draft, label: $t('kpi.drafts') },
+    { id: 'ready', color: PALETTE.cyan, value: counts?.ready, label: $t('tab.ready') },
+    { id: 'sent', color: PALETTE.emerald, value: counts?.sent, label: $t('tab.sent') },
+    { id: 'failed', color: PALETTE.rose, value: counts?.failed, label: $t('kpi.failed') },
+    { id: 'archived', color: PALETTE.slate, value: counts?.archived, label: $t('kpi.archived') },
+    { id: 'accounts', color: PALETTE.violet, value: accounts.length, label: $t('tab.accounts') },
+  ] as { id: Filter; color: string; value: number | undefined; label: string }[];
+  $: listTitle = TILES.find((x) => x.id === filter)?.label ?? '';
+  const statOf = (id: string, all: any[]) => all.find((a) => a.id === id) ?? {};
 </script>
 
-<ViewHeader title={$t('header.title')} sub={$t('header.sub')}>
-  <button class="search-btn" on:click={openCompose}>{$t('action.compose')}</button>
-</ViewHeader>
-
-{#if !cm}
-  <div class="loading-view">{$t('loading.comms')}</div>
-{:else}
-  <div class="kpi-row anim">
-    <KpiCard label={$t('kpi.drafts')} value={kpis.drafts ?? 0} accent="--gold" color="var(--gold)" />
-    <KpiCard label={$t('kpi.sent30')} value={kpis.sent ?? 0} accent="--green" color="var(--green)" />
-    <KpiCard label={$t('kpi.archived')} value={kpis.archived ?? 0} accent="--teal" color="var(--teal)" />
-    <KpiCard label={$t('kpi.failed')} value={kpis.failed ?? 0} accent="--red" color={(kpis.failed ?? 0) > 0 ? 'var(--red)' : 'var(--text-1)'} />
-  </div>
-
-  <!-- Tabs -->
-  <div style="display:flex;gap:6px;margin-bottom:16px">
-    {#each ['drafts','sent','search','accounts'] as tabId}
-      <button class="badge badge-{tab === tabId ? 'teal' : 'low'}" style="cursor:pointer;border:none;font-size:12px;padding:6px 12px" on:click={() => tab = tabId}>
-        {$t('tab.' + tabId)}
-      </button>
-    {/each}
-  </div>
-
-  {#if tab === 'drafts'}
-    {#if !drafts.length}
-      <Panel cls="anim"><Empty message={$t('empty.drafts')} /></Panel>
-    {:else}
-      {#each drafts as c}
-        <div class="panel anim" style="cursor:pointer" on:click={() => openEditor(c.id)} role="button" tabindex="0" on:keypress={() => openEditor(c.id)}>
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
-            <div style="flex:1;min-width:0">
-              <div style="font-size:13px;font-weight:500;margin-bottom:2px">{c.subject || $t('common.nosubject')}</div>
-              <div style="font-size:11px;color:var(--text-3)">{c.recipients_to || $t('common.norecipient')}</div>
-            </div>
-            <div style="display:flex;gap:6px;align-items:center">
-              <Badge text={codeLabel($t, 'status.', c.status)} variant={c.status} />
-              <Badge text={codeLabel($t, 'channel.', c.channel)} variant={c.channel} />
-              <span style="font-size:11px;color:var(--text-3);white-space:nowrap">{fmtTime(c.updated_at, $uiLocale)}</span>
-            </div>
-          </div>
-        </div>
+<div class="cm" class:picked={sub.name !== 'main'}>
+  <PageShell title={$t('header.title')} sub={$t('header.sub')} cols="minmax(320px, 32%) minmax(0, 1fr)">
+    <svelte:fragment slot="tiles">
+      {#each TILES as tile (tile.id)}
+        <StatTile clickable on={filter === tile.id} color={tile.color} label={tile.label}
+          value={tile.value ?? (tile.id !== 'all' && counts ? 0 : '—')} on:click={() => setFilter(tile.id)} />
       {/each}
-    {/if}
+    </svelte:fragment>
+    <svelte:fragment slot="actions">
+      <Btn variant="primary" disabled={sub.name === 'compose'} on:click={() => go('/comms/compose')}>{$t('action.compose')}</Btn>
+    </svelte:fragment>
 
-  {:else if tab === 'sent'}
-    {#if !sent.length}
-      <Panel cls="anim"><Empty message={$t('empty.sent')} /></Panel>
-    {:else}
-      {#each sent as c}
-        <div class="panel anim" style="cursor:pointer" on:click={() => c.thread_id ? openThread(c.thread_id) : openEditor(c.id)} role="button" tabindex="0" on:keypress={() => {}}>
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
-            <div style="flex:1;min-width:0">
-              <div style="font-size:13px;font-weight:500;margin-bottom:2px">{c.subject || $t('common.nosubject')}</div>
-              <div style="font-size:11px;color:var(--text-3)">{$t('common.to', { to: c.recipients_to })}</div>
-            </div>
-            <div style="display:flex;gap:6px;align-items:center">
-              <Badge text={codeLabel($t, 'channel.', c.channel)} variant={c.channel} />
-              <span style="font-size:11px;color:var(--text-3);white-space:nowrap">{fmtTime(c.sent_at, $uiLocale)}</span>
-            </div>
-          </div>
-        </div>
-      {/each}
-    {/if}
+    <Card title={listTitle} count={countLabel} color={TILES.find((x) => x.id === filter)?.color} cls="cm-list">
+      <svelte:fragment slot="top">
+        {#if filter !== 'accounts'}
+          <div class="ol-search search"><span aria-hidden="true">⌕</span>
+            <input type="search" bind:value={q} on:input={onSearch} placeholder={$t('search.placeholder')} aria-label={$t('search.placeholder')} /></div>
+        {/if}
+      </svelte:fragment>
 
-  {:else if tab === 'search'}
-    <Panel cls="anim">
-      <div class="search-input-row">
-        <input class="search-input" bind:value={searchQuery} placeholder={$t('search.placeholder')} on:keypress={e => e.key === 'Enter' && doSearch()} />
-        <button class="search-btn" on:click={doSearch} disabled={searching}>{searching ? '...' : $t('search.button')}</button>
-      </div>
-      {#if searchResults.length}
-        {#each searchResults as r}
-          <div class="agenda-item">
-            <div class="agenda-content">
-              <div style="font-size:13px;font-weight:500">{r.subject}</div>
-              <div style="font-size:11px;color:var(--text-3)">{r.from} · {fmtTime(r.date, $uiLocale)}</div>
-            </div>
-          </div>
+      {#if filter === 'accounts'}
+        {#if accountsError}<p class="ol-banner" role="alert">{$t('common.error', { message: accountsError })}</p>
+        {:else if !accounts.length}<p class="ol-empty">{$t('empty.accounts')}</p>{/if}
+        {#each accounts as a (a.id)}
+          {@const s = statOf(a.id, accountStats)}
+          <button type="button" class="row" style="--hue: {hueOf(a.email)}" on:click={() => go('/mail?account=' + encodeURIComponent(a.id))}>
+            <span class="avatar" aria-hidden="true">{initials(a.label || a.email)}</span>
+            <span class="txt"><b>{a.label || a.email}</b><small>{a.email}</small></span>
+            <span class="side">
+              <em style="--c: {a.status === 'ok' ? PALETTE.emerald : a.status === 'read_only' ? PALETTE.sky : PALETTE.rose}">{$t('account.' + (a.status ?? 'ok'))}</em>
+              <small>{$t('account.counts', { sent: s.sent_count ?? 0, drafts: s.draft_count ?? 0 })}</small>
+            </span>
+          </button>
         {/each}
-      {:else if !searching}
-        <Empty message={$t('empty.search')} />
+      {:else if loading}
+        {#each Array(8) as _, i}<span class="skel" style="--i: {i}" aria-hidden="true"></span>{/each}
+      {:else}
+        {#if error}<p class="ol-banner" role="alert">{$t('common.error', { message: error })}</p>{/if}
+        {#each rows as r (r.id)}
+          <button type="button" class="row" class:on={r.id === openId} aria-current={r.id === openId} style="--hue: {hueOf(who(r))}" on:click={() => r.id !== sub.id && go('/comms/edit/' + r.id)}>
+            <span class="avatar" aria-hidden="true">{initials(who(r) || '?')}</span>
+            <span class="txt"><b title={r.subject}>{r.subject || $t('common.nosubject')}</b><span class="line"><small>{who(r) || $t('common.norecipient')}</small>
+              {#if filter === 'all'}<em style="--c: {STATUS_HUE[r.status] ?? PALETTE.slate}">{codeLabel($t, 'status.', r.status)}</em>
+              {:else if r.channel !== 'email'}<em style="--c: {PALETTE.violet}">{codeLabel($t, 'channel.', r.channel)}</em>{/if}
+              <time>{fmtTime(r.updated_at, $uiLocale)}</time></span>
+            </span>
+          </button>
+        {:else}
+          {#if !error}<p class="ol-empty">{$t(q.trim() ? 'empty.search' : 'empty.list')}</p>{/if}
+        {/each}
+        {#if more}<button type="button" class="ol-clear more" use:onVisible on:click={loadMore}>{$t('list.more')}</button>{/if}
       {/if}
-    </Panel>
+    </Card>
 
-  {:else if tab === 'accounts'}
-    {#if !accounts.length}
-      <Panel cls="anim"><Empty message={$t('empty.accounts')} /></Panel>
-    {:else}
-      {#each accounts as acc}
-        <Panel cls="anim">
-          <div style="display:flex;align-items:center;gap:10px">
-            <Badge text={codeLabel($t, 'channel.', acc.channel)} variant={acc.channel} />
-            <div style="flex:1">
-              <div style="font-size:13px;font-weight:500">{acc.label || acc.address}</div>
-              {#if acc.address}<div style="font-size:11px;color:var(--text-3)">{acc.address}</div>{/if}
-            </div>
-            <span class="badge badge-{acc.connected ? 'done' : 'blocked'}">{acc.connected ? $t('account.connected') : $t('account.disconnected')}</span>
-          </div>
-        </Panel>
-      {/each}
-    {/if}
-  {/if}
-{/if}
+    <section class="ol-card pane">
+      <button type="button" class="ol-clear back" on:click={() => go('/comms')}>{$t('nav.backcomms')}</button>
+      {#if sub.name === 'compose'}
+        <ComposePane {ctx} {accounts} {accountsError} bind:dirty on:created={(e) => created(e.detail)} on:cancel={() => go('/comms')} />
+      {:else if sub.name === 'thread'}
+        <ThreadPane {ctx} id={sub.id} on:open={(e) => go('/comms/edit/' + e.detail)} />
+      {:else if openId}
+        <MessagePane {ctx} id={openId} {accounts} {accountsError} bind:dirty on:changed={refresh} on:thread={(e) => go('/comms/thread/' + e.detail)} />
+      {:else}
+        <p class="ol-empty none">{loading ? $t('loading.comms') : $t('message.pick')}</p>
+      {/if}
+    </section>
+  </PageShell>
+</div>
+
+<style>
+  .cm { flex: 1; min-height: 0; height: 100%; display: flex; flex-direction: column; }
+  .cm > :global(.ks-page) { flex: 1; }
+  .search { flex: none; width: 100%; height: 34px; box-sizing: border-box; }
+  .row { flex: none; display: grid; grid-template-columns: 36px minmax(0, 1fr); grid-auto-columns: auto; grid-auto-flow: column; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 6px 10px 6px 8px; border: 1px solid transparent; border-radius: 10px; background: none; color: var(--text-1); font: inherit; text-align: left; cursor: pointer; transition: background 150ms ease-out, border-color 150ms ease-out; }
+  .row:hover { background: color-mix(in srgb, var(--hue) 7%, transparent); }
+  .row.on { background: color-mix(in srgb, var(--hue) 12%, var(--surface-1)); border-color: color-mix(in srgb, var(--hue) 45%, transparent); box-shadow: inset 3px 0 0 var(--hue); }
+  .row:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+  .avatar { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; font: 700 13px var(--font-display); color: var(--hue); background: color-mix(in srgb, var(--hue) 16%, transparent); border: 1px solid color-mix(in srgb, var(--hue) 35%, transparent); }
+  .txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .txt b, .txt small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .txt b { font-size: 14px; font-weight: 600; }
+  .row small { font-size: 12px; color: var(--text-2); }
+  .line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .line small { flex: 1; min-width: 0; }
+  time { flex: none; font-size: 11.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .side { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; white-space: nowrap; }
+  .side small { font-size: 11.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .row em { font-style: normal; font-size: 11px; font-weight: 600; line-height: 1.5; white-space: nowrap; padding: 0 7px; border-radius: 999px; color: color-mix(in srgb, var(--c) 78%, white); background: color-mix(in srgb, var(--c) 15%, transparent); }
+  .more { flex: none; padding: 10px; }
+  .skel { flex: none; height: 50px; border-radius: 10px; background: var(--surface-2); animation: cm-wait 1.4s ease-in-out infinite; animation-delay: calc(var(--i) * 90ms); opacity: .7; }
+  @keyframes cm-wait { 50% { opacity: .3; } }
+  .pane { min-height: 0; overflow: hidden; }
+  .none { margin: auto; }
+  .back { display: none; align-self: flex-start; padding: 0; }
+
+  /* PageShell stacks its cards and scrolls as a whole below 1100px. Here both
+     sides still fit: they stay next to each other, each with its own scroll. */
+  @media (max-width: 1100px) {
+    .cm > :global(.ks-page.fill) { overflow: hidden; }
+    .cm :global(.ks-page .ks-body) { flex: 1; grid-template-columns: minmax(250px, 36%) minmax(0, 1fr) !important; grid-template-rows: minmax(0, 1fr) !important; }
+    .cm :global(.cm-list.ks-card) { max-height: none; }
+  }
+  /* On a phone, one at a time: the list, or what was opened from it. */
+  @media (max-width: 760px) {
+    .cm :global(.ks-page .ks-body) { grid-template-columns: minmax(0, 1fr) !important; }
+    .cm:not(.picked) .pane, .cm.picked :global(.cm-list) { display: none; }
+    .back { display: block; }
+  }
+  @media (prefers-reduced-motion: reduce) { .row { transition: none; } .skel { animation: none; } }
+</style>

@@ -9,10 +9,7 @@
   */
   import { onDestroy } from 'svelte';
   import CommsPage from './CommsPage.svelte';
-  import ComposePage from './ComposePage.svelte';
   import CampaignPage from './CampaignPage.svelte';
-  import EditPage from './EditPage.svelte';
-  import ThreadPage from './ThreadPage.svelte';
   import type { ExtPageContext } from '$shared/types';
 
   export let ctx: ExtPageContext;
@@ -39,14 +36,8 @@
   onDestroy(offNavigate);
 </script>
 
-{#if sub.name === 'compose'}
-  <ComposePage {ctx} />
-{:else if sub.name === 'campaign'}
+{#if sub.name === 'campaign'}
   <CampaignPage {ctx} id={sub.id} />
-{:else if sub.name === 'edit'}
-  <EditPage {ctx} id={sub.id} />
-{:else if sub.name === 'thread'}
-  <ThreadPage {ctx} id={sub.id} />
 {:else}
-  <CommsPage {ctx} />
+  <CommsPage {ctx} {sub} />
 {/if}
