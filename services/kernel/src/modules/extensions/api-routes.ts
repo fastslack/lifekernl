@@ -17,6 +17,7 @@ import { isPathInside } from "../../core/fs-paths.js";
 import { safeJson } from "../../core/helpers.js";
 import type { ExtensionService } from "./service.js";
 import { BUNDLE_EXT } from "./bundle.js";
+import { publicRow, publicSettings } from "./public-row.js";
 import {
   isPaidExtension,
   requiredFeature,
@@ -66,11 +67,11 @@ export function registerExtensionsRoutes(
       const paid = manifest ? isPaidExtension(manifest as EntitlementManifest) : false;
       const feature = paid ? requiredFeature(manifest as EntitlementManifest) : null;
       return {
-        ...r,
+        ...publicRow(r),
         manifest,
         source: safeJson<unknown>(r.source_json, null),
         granted_permissions: safeJson<unknown>(r.granted_permissions_json, null),
-        settings: safeJson<unknown>(r.settings_json, null),
+        settings: publicSettings(r),
         install_receipt: safeJson<unknown>(r.install_receipt_json, null),
         entitlement: feature
           ? { required_feature: feature, licensed: service.hasLicense(feature) }
@@ -94,15 +95,21 @@ export function registerExtensionsRoutes(
     return row;
   };
 
+  /** The row as the API shows it after a change, or undefined when it is gone. */
+  const shown = (id: string) => {
+    const row = service.get(id);
+    return row && publicRow(row);
+  };
+
   server.route("GET", "/api/extensions/item/:id", ({ params: { id } }) => {
     const row = requireExtension(id);
     return {
       item: {
-        ...row,
+        ...publicRow(row),
         manifest: safeJson<unknown>(row.manifest_json, null),
         source: safeJson<unknown>(row.source_json, null),
         granted_permissions: safeJson<unknown>(row.granted_permissions_json, null),
-        settings: safeJson<unknown>(row.settings_json, null),
+        settings: publicSettings(row),
         install_receipt: safeJson<unknown>(row.install_receipt_json, null),
       },
     };
@@ -287,7 +294,7 @@ export function registerExtensionsRoutes(
       type: "file",
       filename: body.bundle_path,
     });
-    return { success: true, item: row };
+    return { success: true, item: publicRow(row) };
   });
 
   /**
@@ -315,7 +322,7 @@ export function registerExtensionsRoutes(
         from: result.from,
         to: result.to,
         kept: result.kept,
-        item: result.extension,
+        item: publicRow(result.extension),
       };
     },
   );
@@ -386,13 +393,13 @@ export function registerExtensionsRoutes(
             force: body.force === true,
             remoteWatermark: watermark,
           });
-          server.json(res, 200, { success: true, from: result.from, to: result.to, kept: result.kept, item: result.extension });
+          server.json(res, 200, { success: true, from: result.from, to: result.to, kept: result.kept, item: publicRow(result.extension) });
           return;
         }
         const row = await service.installFromBundle(stagingPath, source, {
           remoteWatermark: watermark,
         });
-        server.json(res, 200, { success: true, item: row });
+        server.json(res, 200, { success: true, item: publicRow(row) });
       } finally {
         await rm(stagingDir, { recursive: true, force: true }).catch(() => {});
       }
@@ -405,12 +412,12 @@ export function registerExtensionsRoutes(
 
   server.route("POST", "/api/extensions/item/:id/enable", async ({ params: { id } }) => {
     await service.enable(id);
-    return { success: true, item: service.get(id) };
+    return { success: true, item: shown(id) };
   });
 
   server.route("POST", "/api/extensions/item/:id/disable", async ({ params: { id } }) => {
     await service.disable(id);
-    return { success: true, item: service.get(id) };
+    return { success: true, item: shown(id) };
   });
 
   server.route("DELETE", "/api/extensions/item/:id", async ({ params: { id } }) => {
