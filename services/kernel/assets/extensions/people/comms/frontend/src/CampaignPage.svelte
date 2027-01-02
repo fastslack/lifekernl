@@ -2,10 +2,8 @@
   // /comms/campaign/:id — migrated from
   // services/dashboard/src/routes/comms/campaign/[id]/+page.svelte (Fase 2b).
   // The id comes from the Root sub-router (pathname), not $page.params.
-  import ViewHeader from '$shared/components/ViewHeader.svelte';
-  import Panel from '$shared/components/Panel.svelte';
-  import Badge from '$shared/components/Badge.svelte';
-  import Empty from '$shared/components/Empty.svelte';
+  import { PageShell, StatTile, Card, Btn, PALETTE } from '$shared/components/page/index';
+  import { STATUS_HUE } from './list';
   import { onDestroy } from 'svelte';
   import { createI18n } from '$shared/i18n';
   import { dicts, codeLabel, fmtTime } from './i18n/index.js';
@@ -20,6 +18,7 @@
   const uiLocale = i18n.locale;
   onDestroy(i18n.destroy);
 
+  const count = (rs: any[], status: string) => rs.filter((r) => r.status === status).length;
   const goto = (path: string) => ctx.navigate(path);
   const api = jsonApi((p, i) => ctx.fetchRaw(p, i), { statusMessage: () => $t('campaign.notfound'), bodyError: false });
 
@@ -47,41 +46,36 @@
   }
 </script>
 
-<ViewHeader title={$t('campaign.title')} sub={campaign?.name ?? campaignId}>
-  <button class="header-btn" on:click={() => goto('/comms')}>{$t('nav.back')}</button>
-</ViewHeader>
+<PageShell title={$t('campaign.title')} sub={campaign?.name ?? ''}>
+  <svelte:fragment slot="tiles">
+    <StatTile color={PALETTE.sky} value={campaign ? recipients.length : '—'} label={$t('campaign.kpi.total')} />
+    <StatTile color={PALETTE.emerald} value={campaign ? count(recipients, 'sent') : '—'} label={$t('campaign.kpi.sent')} />
+    <StatTile color={PALETTE.rose} value={campaign ? count(recipients, 'failed') : '—'} label={$t('campaign.kpi.failed')} />
+    <StatTile color={PALETTE.gold} value={campaign ? count(recipients, 'pending') : '—'} label={$t('campaign.kpi.pending')} />
+  </svelte:fragment>
+  <svelte:fragment slot="actions"><Btn on:click={() => goto('/comms')}>{$t('nav.back')}</Btn></svelte:fragment>
 
-{#if loading}
-  <div class="loading-view">{$t('campaign.loading')}</div>
-{:else if error}
-  <Panel cls="anim"><div class="empty">{$t('common.error', { message: error })}</div></Panel>
-{:else}
-  {#if campaign}
-    <div class="kpi-row anim">
-      <div class="kpi"><div class="kpi-label">{$t('campaign.kpi.total')}</div><div class="kpi-value">{recipients.length}</div></div>
-      <div class="kpi"><div class="kpi-label">{$t('campaign.kpi.sent')}</div><div class="kpi-value" style="color:var(--green)">{recipients.filter(r => r.status === 'sent').length}</div></div>
-      <div class="kpi"><div class="kpi-label">{$t('campaign.kpi.failed')}</div><div class="kpi-value" style="color:var(--red)">{recipients.filter(r => r.status === 'failed').length}</div></div>
-      <div class="kpi"><div class="kpi-label">{$t('campaign.kpi.pending')}</div><div class="kpi-value" style="color:var(--gold)">{recipients.filter(r => r.status === 'pending').length}</div></div>
-    </div>
-  {/if}
+  <Card title={$t('campaign.recipients')} count={recipients.length}>
+    {#if loading}
+      <p class="ol-empty" role="status">{$t('campaign.loading')}</p>
+    {:else if error}
+      <p class="ol-banner" role="alert">{$t('common.error', { message: error })}</p>
+    {:else}
+      {#each recipients as r}
+        <!-- A recipient opens the message it produced, once there is one. -->
+        <button type="button" class="ol-row" style="--oc: {STATUS_HUE[r.status] ?? PALETTE.slate}; flex: none" disabled={!r.comm_id} on:click={() => goto('/comms/edit/' + r.comm_id)}>
+          <span class="ol-row-txt"><b>{r.name || r.email}</b><small>{[r.name ? r.email : '', r.error_message].filter(Boolean).join(' · ')}</small></span>
+          <span class="ol-chip soft" style="--c: {STATUS_HUE[r.status] ?? PALETTE.slate}"><i></i>{codeLabel($t, 'status.', r.status)}</span>
+          <small>{fmtTime(r.sent_at ?? r.created_at, $uiLocale)}</small>
+        </button>
+      {:else}
+        <p class="ol-empty">{$t('campaign.empty')}</p>
+      {/each}
+    {/if}
+  </Card>
+</PageShell>
 
-  {#if !recipients.length}
-    <Panel cls="anim"><Empty message={$t('campaign.empty')} /></Panel>
-  {:else}
-    {#each recipients as r}
-      <!-- A recipient opens the message it produced, once there is one. -->
-      <div class="panel anim" style="margin-bottom:8px;cursor:{r.comm_id ? 'pointer' : 'default'}" on:click={() => r.comm_id && goto('/comms/edit/' + r.comm_id)} role="button" tabindex="0" on:keypress={() => {}}>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
-          <div style="flex:1;min-width:0">
-            <div style="font-size:13px;font-weight:500">{r.name || r.email}</div>
-            <div style="font-size:11px;color:var(--text-3)">{r.name ? r.email : ''}{r.error_message ? (r.name ? ' · ' : '') + r.error_message : ''}</div>
-          </div>
-          <div style="display:flex;gap:6px;align-items:center">
-            <Badge text={codeLabel($t, 'status.', r.status)} variant={r.status} />
-            <span style="font-size:11px;color:var(--text-3)">{fmtTime(r.sent_at ?? r.created_at, $uiLocale)}</span>
-          </div>
-        </div>
-      </div>
-    {/each}
-  {/if}
-{/if}
+<style>
+  button:disabled { cursor: default; }
+  button > small { font-size: 11.5px; color: var(--text-3); white-space: nowrap; }
+</style>

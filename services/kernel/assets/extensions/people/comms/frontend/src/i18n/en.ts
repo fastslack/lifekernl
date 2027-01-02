@@ -7,21 +7,13 @@ const en: Dict = {
   "loading.comms": "Loading comms...",
 
   "kpi.drafts": "Drafts",
-  "kpi.sent30": "Sent (30d)",
   "kpi.archived": "Archived",
   "kpi.failed": "Failed",
-  "kpi.status": "Status",
-  "kpi.contact": "Contact",
   "kpi.task": "Task",
 
-  "tab.drafts": "Drafts",
   "tab.sent": "Sent",
-  "tab.search": "Search",
   "tab.accounts": "Accounts",
 
-  "empty.drafts": "No drafts",
-  "empty.sent": "No sent messages",
-  "empty.search": "Search your Gmail inbox",
   "empty.accounts": "No accounts configured",
 
   "common.nosubject": "(no subject)",
@@ -32,12 +24,6 @@ const en: Dict = {
   "common.cancel": "Cancel",
   "common.error": "Error: {message}",
 
-  "search.placeholder": "Search Gmail inbox...",
-  "search.button": "Search",
-
-  "account.connected": "connected",
-  "account.disconnected": "not connected",
-
   "status.draft": "draft",
   "status.ready": "ready",
   "status.sending": "sending",
@@ -45,9 +31,6 @@ const en: Dict = {
   "status.failed": "failed",
   "status.archived": "archived",
   "status.pending": "pending",
-
-  "direction.inbound": "inbound",
-  "direction.outbound": "outbound",
 
   "channel.email": "email",
 
@@ -62,14 +45,12 @@ const en: Dict = {
   "field.subject": "Subject",
   "field.body": "Body",
 
-  "compose.title": "Compose",
   "compose.sub": "New communication",
   "compose.body.placeholder": "Write your message...",
   "compose.error.body": "Body is required",
   "compose.creating": "Creating...",
   "compose.save": "Save as Draft",
 
-  "edit.title": "Edit Draft",
   "edit.loading": "Loading draft...",
   "edit.tab.edit": "Edit",
   "edit.tab.preview": "Preview",
@@ -85,9 +66,7 @@ const en: Dict = {
   "edit.sending": "Sending...",
   "edit.sent": "Sent!",
   "edit.attachments": "Attachments ({n})",
-  "edit.timestamps": "Created: {created} · Updated: {updated}",
 
-  "thread.title": "Thread",
   "thread.count.one": "{n} message",
   "thread.count.other": "{n} messages",
   "thread.loading": "Loading thread...",
@@ -101,6 +80,26 @@ const en: Dict = {
   "campaign.kpi.failed": "Failed",
   "campaign.kpi.pending": "Pending",
   "campaign.empty": "No recipients in campaign",
+
+  "tab.all": "All",
+  "tab.ready": "Ready",
+  "empty.list": "Nothing here",
+  "empty.search": "No message matches",
+  "search.placeholder": "Search subject, text or recipient",
+  "list.more": "Show more",
+  "list.shown": "{n} of {total}",
+  "account.ok": "connected",
+  "account.read_only": "receive only",
+  "account.needs_attention": "needs attention",
+  "account.counts": "{sent} sent · {drafts} drafts",
+  "message.empty": "This message has no text.",
+  "message.pick": "Pick a message from the list",
+  "edit.unsaved": "Unsaved changes",
+  "discard.title": "Discard your changes?",
+  "discard.body": "This message has changes you have not saved.",
+  "discard.ok": "Discard",
+  "thread.open": "Open",
+  "campaign.recipients": "Recipients",
 };
 
 export default en;

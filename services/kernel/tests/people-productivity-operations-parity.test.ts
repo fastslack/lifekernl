@@ -251,6 +251,17 @@ describe("people + productivity operations", () => {
     expect(viaHttp).toEqual(viaRpc);
   });
 
+  it("comms.search walks past its first page, without repeating or skipping", async () => {
+    const made = [1, 2, 3, 4, 5].map((n) => comms.create({ subject: `Page ${n}` }).id);
+    const pages = [0, 2, 4, 6].map((offset) => rpc("comms.search", { q: "Page", limit: 2, offset }) as Promise<Array<{ id: string; sender: string }>>);
+    const rows = await Promise.all(pages);
+    expect(rows.map((r) => r.length)).toEqual([2, 2, 1, 0]);
+    expect(rows.flat().map((r) => r.id).sort()).toEqual([...made].sort());
+    expect(rows[0]![0]!.sender).toBe("");
+    const http2 = await (await http("GET", "/api/dashboard/comms/search?q=Page&limit=2&offset=2")).json();
+    expect(http2).toEqual(rows[1]);
+  });
+
   it("comms.create answers the comm and { ok, comm } on both roads", async () => {
     const viaRpc = await rpc("comms.create", { subject: "A", body: "b" }) as { id: string; ok: boolean; comm: { id: string } };
     const viaHttp = await (await http("POST", "/api/dashboard/comms/create", { subject: "A", body: "b" })).json() as typeof viaRpc;

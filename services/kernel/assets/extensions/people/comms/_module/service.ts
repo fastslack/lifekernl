@@ -905,9 +905,9 @@ export class CommsService {
 
   /** The dashboard's search over stored communications (not the mailbox —
    *  that is searchInbox): subject/body/recipients text, plus exact filters. */
-  searchStored(filters: { q?: string; channel?: string; status?: string; direction?: string; limit?: number }): Array<{
+  searchStored(filters: { q?: string; channel?: string; status?: string; direction?: string; limit?: number; offset?: number }): Array<{
     id: string; channel: string; subject: string; direction: string; status: string;
-    recipients_to: string; contact_name: string; updated_at: string;
+    recipients_to: string; sender: string; contact_name: string; updated_at: string;
   }> {
     const conditions: string[] = [];
     const params: string[] = [];
@@ -924,13 +924,14 @@ export class CommsService {
     const where = conditions.length ? "WHERE " + conditions.join(" AND ") : "";
     return this.db.prepare(
       `SELECT c.id, c.channel, c.subject, c.direction, c.status, c.recipients_to,
+              CASE WHEN json_valid(c.metadata) THEN COALESCE(json_extract(c.metadata, '$.from'), '') ELSE '' END as sender,
               COALESCE(ct.name, '') as contact_name,
               COALESCE(c.sent_at, c.updated_at) as updated_at
        FROM communications c
        LEFT JOIN contacts ct ON ct.id = c.contact_id
        ${where}
-       ORDER BY c.updated_at DESC LIMIT ?`,
-    ).all(...params, Math.min(filters.limit || 20, 50)) as ReturnType<CommsService["searchStored"]>;
+       ORDER BY c.updated_at DESC, c.id LIMIT ? OFFSET ?`,
+    ).all(...params, Math.min(filters.limit || 20, 50), Math.max(Math.trunc(filters.offset || 0), 0)) as ReturnType<CommsService["searchStored"]>;
   }
 
   // ── Send Email ──────────────────────────────────────

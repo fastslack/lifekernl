@@ -17,6 +17,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its own: it answers only where you or an agent names it, or when it is the
   only AI you have connected.
 
+### Changed
+
+- **Comms is one screen: the list on the left, the message on the right.** The
+  page no longer scrolls as a whole; the list and the message each scroll on
+  their own, on a phone one at a time. Every message can be reached (the list
+  stopped at 10), filtered by status and searched, and leaving unsaved changes
+  asks first.
+
 ### Fixed
 
 - **An email can be sent from its own page, and you choose the account.** The

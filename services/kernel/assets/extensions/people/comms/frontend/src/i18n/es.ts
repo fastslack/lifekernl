@@ -7,21 +7,13 @@ const es: Dict = {
   "loading.comms": "Cargando comunicaciones...",
 
   "kpi.drafts": "Borradores",
-  "kpi.sent30": "Enviados (30d)",
   "kpi.archived": "Archivados",
   "kpi.failed": "Fallidos",
-  "kpi.status": "Estado",
-  "kpi.contact": "Contacto",
   "kpi.task": "Tarea",
 
-  "tab.drafts": "Borradores",
   "tab.sent": "Enviados",
-  "tab.search": "Buscar",
   "tab.accounts": "Cuentas",
 
-  "empty.drafts": "No hay borradores",
-  "empty.sent": "No hay mensajes enviados",
-  "empty.search": "Buscá en tu bandeja de Gmail",
   "empty.accounts": "No hay cuentas configuradas",
 
   "common.nosubject": "(sin asunto)",
@@ -32,12 +24,6 @@ const es: Dict = {
   "common.cancel": "Cancelar",
   "common.error": "Error: {message}",
 
-  "search.placeholder": "Buscar en la bandeja de Gmail...",
-  "search.button": "Buscar",
-
-  "account.connected": "conectada",
-  "account.disconnected": "sin conectar",
-
   "status.draft": "borrador",
   "status.ready": "listo",
   "status.sending": "enviando",
@@ -45,9 +31,6 @@ const es: Dict = {
   "status.failed": "fallido",
   "status.archived": "archivado",
   "status.pending": "pendiente",
-
-  "direction.inbound": "entrante",
-  "direction.outbound": "saliente",
 
   "channel.email": "email",
 
@@ -62,14 +45,12 @@ const es: Dict = {
   "field.subject": "Asunto",
   "field.body": "Mensaje",
 
-  "compose.title": "Redactar",
   "compose.sub": "Nueva comunicación",
   "compose.body.placeholder": "Escribí tu mensaje...",
   "compose.error.body": "El mensaje es obligatorio",
   "compose.creating": "Creando...",
   "compose.save": "Guardar como borrador",
 
-  "edit.title": "Editar borrador",
   "edit.loading": "Cargando borrador...",
   "edit.tab.edit": "Editar",
   "edit.tab.preview": "Vista previa",
@@ -85,9 +66,7 @@ const es: Dict = {
   "edit.sending": "Enviando...",
   "edit.sent": "¡Enviado!",
   "edit.attachments": "Adjuntos ({n})",
-  "edit.timestamps": "Creado: {created} · Actualizado: {updated}",
 
-  "thread.title": "Hilo",
   "thread.count.one": "{n} mensaje",
   "thread.count.other": "{n} mensajes",
   "thread.loading": "Cargando hilo...",
@@ -101,6 +80,26 @@ const es: Dict = {
   "campaign.kpi.failed": "Fallidos",
   "campaign.kpi.pending": "Pendientes",
   "campaign.empty": "La campaña no tiene destinatarios",
+
+  "tab.all": "Todos",
+  "tab.ready": "Listos",
+  "empty.list": "No hay nada acá",
+  "empty.search": "Ningún mensaje coincide",
+  "search.placeholder": "Buscar por asunto, texto o destinatario",
+  "list.more": "Mostrar más",
+  "list.shown": "{n} de {total}",
+  "account.ok": "conectada",
+  "account.read_only": "solo recibe",
+  "account.needs_attention": "revisar",
+  "account.counts": "{sent} enviados · {drafts} borradores",
+  "message.empty": "Este mensaje no tiene texto.",
+  "message.pick": "Elegí un mensaje de la lista",
+  "edit.unsaved": "Cambios sin guardar",
+  "discard.title": "¿Descartar los cambios?",
+  "discard.body": "Este mensaje tiene cambios que no guardaste.",
+  "discard.ok": "Descartar",
+  "thread.open": "Abrir",
+  "campaign.recipients": "Destinatarios",
 };
 
 export default es;
