@@ -20,6 +20,7 @@ export interface AgentFlow {
   kind?: FlowKind;                        // 'general' when absent
   repo_isolation?: RepoIsolation | "";    // '' = the office has no repo
   source_extension_id?: string;           // '' = created by the operator
+  linked_extension_ids?: string[];        // extensions the operator added to it (v71); listFlows fills it
   auto_debate?: number;                   // 0/1
   lot_id?: string;                        // "col,row" plot in the 3D world; '' = none yet
   paused?: number;                        // 0/1 — office switched off: its agents never run (v53)

@@ -26,13 +26,13 @@ export const officeTabKey = (t: { slug: string; id: string }) => `ext:${t.slug}:
 const titleIn = (title: ExtOfficeTabInfo['title'], locale: string) =>
 	typeof title === 'string' ? title : title[locale] ?? title.en ?? Object.values(title)[0] ?? '';
 
-/** The kind a tab names to mean "the offices my extension created". */
+/** The kind a tab names to mean "the offices my extension created or was added to". */
 export const OWN_OFFICE = 'own-office';
 
 /**
  * The tabs an office shows, in manifest order, with their label in `locale`: those naming its kind, and those of the
- * extension that created it (`owner`, its source_extension_id) that ask for their own offices.
+ * extensions that are its own (`owners`: the one that created it and the ones added to it) that ask for their offices.
  */
-export function tabsForKind(list: ExtOfficeTabInfo[], kind: string, locale: string, owner = ''): Array<ExtOfficeTabInfo & { key: string; label: string }> {
-	return list.filter((t) => t.kinds.includes(kind) || (!!owner && t.extensionId === owner && t.kinds.includes(OWN_OFFICE))).map((t) => ({ ...t, key: officeTabKey(t), label: titleIn(t.title, locale) }));
+export function tabsForKind(list: ExtOfficeTabInfo[], kind: string, locale: string, owners: string[] = []): Array<ExtOfficeTabInfo & { key: string; label: string }> {
+	return list.filter((t) => t.kinds.includes(kind) || (!!t.extensionId && owners.includes(t.extensionId) && t.kinds.includes(OWN_OFFICE))).map((t) => ({ ...t, key: officeTabKey(t), label: titleIn(t.title, locale) }));
 }

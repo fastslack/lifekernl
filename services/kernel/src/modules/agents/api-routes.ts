@@ -675,6 +675,21 @@ export function registerAgentRoutes(
     },
   );
 
+  // PUT|DELETE /api/agents/flows/:id/extensions/:extensionId — add an extension to an office, or take it out
+  server.route("PUT", "/api/agents/flows/:id/extensions/:extensionId", ({ params: { id, extensionId } }) => {
+    try {
+      if (!service.linkExtension(id, extensionId)) throw new HttpError(404, "Flow not found");
+    } catch (err) {
+      if (err instanceof HttpError) throw err;
+      const message = err instanceof Error ? err.message : String(err);
+      throw new HttpError(message.startsWith("Invalid") ? 400 : 500, message);
+    }
+    return { success: true };
+  });
+  server.route("DELETE", "/api/agents/flows/:id/extensions/:extensionId", ({ params: { id, extensionId } }) => ({
+    success: true, removed: service.unlinkExtension(id, extensionId),
+  }));
+
   // ── Rank endpoints ──────────────────────────────
 
   // GET /api/agents/ranks — list ranks (ordered by level asc)

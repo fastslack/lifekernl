@@ -69,6 +69,10 @@ export interface AgentsFacadeLike {
   /** What an update brought and left out because the user had changed it. */
   takeKeptEdits?(extensionId: string): KeptEdit[];
   uninstallBySource(extensionId: string): Promise<void>;
+  /** Switch off the office and agents a module brought, keeping them. */
+  pauseBySource?(extensionId: string): Promise<{ offices: string[]; agents: string[] }>;
+  /** Whether anything the extension ships was ever installed here. */
+  hasShipped?(extensionId: string): boolean;
 }
 
 export interface NotificationRegistryLike {
@@ -154,6 +158,30 @@ export async function dispatchInstall(
 }
 
 /**
+ * Bring the office of an active `office` extension that never got one.
+ *
+ * Built-ins are registered at boot before the agents subsystem is wired, so a
+ * seeded office extension was marked active with no office behind it. Its
+ * office arrives switched off: it may run on a schedule and act outside (the
+ * triage one closes issues), and nobody has seen it yet.
+ *
+ * Returns false when there is nothing to do, including an office the user deleted.
+ */
+export async function installMissingOffice(
+  manifest: ExtensionManifest, installDir: string, deps: InstallerDeps, trust: ExtensionTrust,
+): Promise<boolean> {
+  const facade = deps.agentsFacade;
+  if (manifest.type !== "office" || !facade?.hasShipped || !facade.pauseBySource || facade.hasShipped(manifest.id)) return false;
+  try {
+    await installOffice(manifest, installDir, deps, trust);
+  } finally {
+    await facade.pauseBySource(manifest.id); // also a half-installed one
+  }
+  log.info(`Office of ${manifest.slug} installed, switched off until the user turns it on`);
+  return true;
+}
+
+/**
  * Composable extras: an extension of ANY type may ALSO ship an office and/or
  * agents/flows — e.g. a `module` (like the DevOps extension) that seeds its
  * pre-configured agent team. Processed here unless the type switch already did,
@@ -210,6 +238,10 @@ export async function dispatchUninstall(
       await deps.llmProviderRegistry?.unregister(manifest.slug).catch(() => {});
       break;
     case "module":
+      // Its office would keep running agents whose tools are gone.
+      await deps.agentsFacade?.pauseBySource?.(manifest.id).catch((err) => {
+        log.warn(`Failed to switch off the office of ${manifest.slug}: ${err instanceof Error ? err.message : err}`);
+      });
       // Live-unregister the module so its tools stop being advertised and its
       // shutdown hook runs. Tool-set caches in ChatService / AgentExecutor
       // keep stale references until next reload — documented limitation.

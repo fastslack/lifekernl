@@ -41,6 +41,7 @@ import {
   dispatchInstall,
   dispatchUninstall,
   installComposableExtras,
+  installMissingOffice,
   rememberShippedDefaults,
   type InstallerDeps,
 } from "./installer.js";
@@ -143,6 +144,34 @@ export class ExtensionService {
    */
   setInstallerDeps(deps: InstallerDeps): void {
     this.opts = { ...this.opts, installerDeps: deps };
+  }
+
+  /** The offices each extension created or was added to, by extension id. */
+  officesByExtension(): Map<string, Array<{ id: string; name: string }>> {
+    const out = new Map<string, Array<{ id: string; name: string }>>();
+    let rows: Array<{ ext: string; id: string; name: string }> = [];
+    try {
+      rows = this.db
+        .prepare(
+          `SELECT f.source_extension_id AS ext, f.id, f.name FROM agent_flows f WHERE f.active = 1 AND f.source_extension_id <> ''
+            UNION SELECT l.extension_id, f.id, f.name FROM agent_flow_extensions l JOIN agent_flows f ON f.id = l.flow_id WHERE f.active = 1
+            ORDER BY 3`,
+        )
+        .all() as typeof rows;
+    } catch { /* a deployment without the agents module */ }
+    for (const { ext, id, name } of rows) out.set(ext, [...(out.get(ext) ?? []), { id, name }]);
+    return out;
+  }
+
+  /** At boot, once the agents subsystem is wired: see `installMissingOffice`. */
+  async installMissingOffices(): Promise<void> {
+    for (const row of this.list({ type: "office", status: "active" })) {
+      try {
+        await installMissingOffice(this.parseManifest(row), row.install_path, this.opts.installerDeps, row.trust);
+      } catch (err) {
+        log.warn(`Office of ${row.slug} could not be installed: ${err instanceof Error ? err.message : err}`);
+      }
+    }
   }
 
   /** Late-bind the attestation identity for receipt signing. */
@@ -942,6 +971,7 @@ export class ExtensionService {
     // here must not leave the extension stuck disabled.
     try {
       await installComposableExtras(manifest, row.install_path, this.opts.installerDeps, this.mustGet(id).trust);
+      await installMissingOffice(manifest, row.install_path, this.opts.installerDeps, this.mustGet(id).trust);
       this.reportKept(manifest);
     } catch (err) {
       log.warn(

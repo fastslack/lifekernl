@@ -619,6 +619,46 @@ export class AgentsFacade implements AgentsFacadeLike {
     return id;
   }
 
+  /**
+   * A module that brought an office is being uninstalled: its agents lose their
+   * tools, so the office is switched off and its agents elsewhere are paused.
+   * Nothing is deleted — runs, edits and the team are there when it comes back,
+   * or for the operator to switch on without it.
+   */
+  async pauseBySource(extensionId: string): Promise<{ offices: string[]; agents: string[] }> {
+    if (!extensionId) return { offices: [], agents: [] };
+    return this.db.transaction(() => {
+      const now = new Date().toISOString();
+      const offices = this.db
+        .prepare("SELECT id, name FROM agent_flows WHERE source_extension_id = ? AND active = 1 AND paused = 0")
+        .all(extensionId) as Array<{ id: string; name: string }>;
+      for (const { id } of offices) this.db.prepare("UPDATE agent_flows SET paused = 1, updated_at = ? WHERE id = ?").run(now, id);
+      // In its own office the switch is enough; anywhere else it has to be the agent.
+      const agents = this.db
+        .prepare(
+          `SELECT a.id, a.name FROM agents a LEFT JOIN agent_flows f ON f.id = a.flow_id
+            WHERE a.source_extension_id = ?1 AND a.active = 1 AND COALESCE(f.source_extension_id, '') <> ?1`,
+        )
+        .all(extensionId) as Array<{ id: string; name: string }>;
+      for (const { id } of agents) this.db.prepare("UPDATE agents SET active = 0, updated_at = ? WHERE id = ?").run(now, id);
+      if (offices.length || agents.length) {
+        log.info(`agents: ${extensionId} uninstalled — ${offices.length} office(s) switched off, ${agents.length} agent(s) paused`);
+      }
+      return { offices: offices.map((o) => o.name), agents: agents.map((a) => a.name) };
+    })();
+  }
+
+  /** Whether anything this extension ships was ever installed here, still there or since deleted by the user. */
+  hasShipped(extensionId: string): boolean {
+    return !!this.db
+      .prepare(
+        `SELECT 1 FROM extension_shipped_defaults WHERE extension_id = ?1
+         UNION ALL SELECT 1 FROM agent_flows WHERE source_extension_id = ?1
+         UNION ALL SELECT 1 FROM agents WHERE source_extension_id = ?1 LIMIT 1`,
+      )
+      .get(extensionId);
+  }
+
   async uninstallBySource(extensionId: string): Promise<void> {
     if (!extensionId) return;
     const trx = this.db.transaction(() => {

@@ -17,6 +17,9 @@ import { PROTECTED_BUILTIN_HANDLERS, PROTECTED_AGENT_NAMES } from "../protected-
 /** How long a new office may still move to a bigger lot while its agents arrive. */
 const LOT_SETTLE_MS = 10 * 60_000;
 
+/** What an office takes. Skills go to agents; themes, menus and drivers belong to the whole kernel. */
+const OFFICE_EXTENSION_TYPES = ["module", "channel", "office", "agent-bundle", "flow"];
+
 /**
  * Offices (flows) and the home directory every agent in one inherits.
  * Owns `agent_flows` and the office-home rows in `workspaces`.
@@ -238,9 +241,46 @@ export class AgentFlowsService {
   }
 
   listFlows(): AgentFlow[] {
-    return this.db
+    const flows = this.db
       .prepare("SELECT * FROM agent_flows WHERE active = 1 ORDER BY created_at DESC")
       .all() as AgentFlow[];
+    const linked = new Map<string, string[]>();
+    for (const l of this.db
+      .prepare("SELECT flow_id, extension_id FROM agent_flow_extensions ORDER BY created_at, extension_id")
+      .all() as Array<{ flow_id: string; extension_id: string }>) {
+      linked.set(l.flow_id, [...(linked.get(l.flow_id) ?? []), l.extension_id]);
+    }
+    return flows.map((f) => ({ ...f, linked_extension_ids: linked.get(f.id) ?? [] }));
+  }
+
+  /**
+   * Add an installed extension to an office: its office tabs and its page show
+   * there. What its agents may do does not change — tools are granted per agent.
+   * False when the office does not exist; throws "Invalid …" for the extension.
+   */
+  linkExtension(flowId: string, extensionId: string): boolean {
+    const flow = this.getFlow(flowId);
+    if (!flow || flow.active !== 1) return false;
+    const ext = this.db.prepare("SELECT type FROM installed_extensions WHERE id = ?").get(extensionId) as { type: string } | null;
+    if (!ext) throw new Error(`Invalid extension "${extensionId}" — it is not installed`);
+    if (!OFFICE_EXTENSION_TYPES.includes(ext.type)) {
+      throw new Error(`Invalid extension "${extensionId}" — a ${ext.type} is not added to an office`);
+    }
+    if (flow.source_extension_id === extensionId) return true; // it created the office
+    this.db
+      .prepare("INSERT OR IGNORE INTO agent_flow_extensions (flow_id, extension_id, created_at) VALUES (?, ?, ?)")
+      .run(flowId, extensionId, isoNow());
+    this.events.emit("data.changed", { module: "agents", action: "flow_extension_linked" });
+    return true;
+  }
+
+  /** Take an added extension out of an office. The one that created it is not a link and stays. */
+  unlinkExtension(flowId: string, extensionId: string): boolean {
+    const gone = this.db
+      .prepare("DELETE FROM agent_flow_extensions WHERE flow_id = ? AND extension_id = ?")
+      .run(flowId, extensionId).changes > 0;
+    if (gone) this.events.emit("data.changed", { module: "agents", action: "flow_extension_unlinked" });
+    return gone;
   }
 
   getFlow(id: string): AgentFlow | undefined {
