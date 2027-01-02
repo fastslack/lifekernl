@@ -393,7 +393,7 @@
     const to = em.from_email;
     const subj = em.subject?.startsWith('Re:') ? em.subject : 'Re: ' + em.subject;
     post('/api/dashboard/comms/create', {
-      channel: 'email', direction: 'outbound', subject: subj,
+      channel: 'email', direction: 'outbound', subject: subj, account_id: em.account_id || undefined,
       recipients_to: all ? (em.to_emails || to) : to,
       recipients_cc: all ? (em.cc_emails || '') : '',
       gmail_thread_id: em.thread_id || '',
@@ -403,7 +403,7 @@
   function forward(em: EmailDetail) {
     const subj = em.subject?.startsWith('Fwd:') ? em.subject : 'Fwd: ' + em.subject;
     const body = '\n\n---------- Forwarded ----------\nFrom: ' + (em.from_name || em.from_email) + '\nDate: ' + em.date + '\nSubject: ' + em.subject + '\n\n' + (em.body_text || em.snippet || '');
-    post('/api/dashboard/comms/create', { channel: 'email', direction: 'outbound', subject: subj, body }).then((d: any) => { if (d?.id) goto('/comms/edit/' + d.id); });
+    post('/api/dashboard/comms/create', { channel: 'email', direction: 'outbound', subject: subj, body, account_id: em.account_id || undefined }).then((d: any) => { if (d?.id) goto('/comms/edit/' + d.id); });
   }
 
   function selectFolder(f: Folder) {
@@ -622,7 +622,7 @@
 
 <div class="mail-page">
 <DirectoryStrip eyebrow={$t('mail.strip.eyebrow')} title={folderLabel} {kpis} on:pick={(e) => pickKpi(e.detail.key)}>
-  <button slot="aside" class="k-btn k-btn--primary compose-btn" on:click={() => goto('/comms/compose')}><span aria-hidden="true">+</span> {$t('mail.compose')}</button>
+  <button slot="aside" class="k-btn k-btn--primary compose-btn" on:click={() => goto('/comms/compose' + (selectedAccountId ? '?account=' + encodeURIComponent(selectedAccountId) : ''))}><span aria-hidden="true">+</span> {$t('mail.compose')}</button>
 </DirectoryStrip>
 
 {#if googleSync?.needsReauth}

@@ -55,6 +55,7 @@ const nl: Dict = {
   "nav.back": "← Terug",
 
   "field.channel": "Kanaal",
+  "field.from": "Van",
   "field.to": "Aan",
   "field.cc": "CC",
   "field.bcc": "BCC",
