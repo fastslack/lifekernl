@@ -11,6 +11,7 @@
     isInstalledStatus, categoryLabel, fmtMoney, priceParts, priceBadge,
     fmtPrice, fmtRelative, actionForCard,
   } from '$lib/extension-cards.js';
+  import { placeOf, placeSections, PLACES, PLACE_ICON, type ExtensionPlace } from '$lib/extension-place.js';
   import { describePermission, addedPermissions } from '$lib/extension-permissions.js';
 
   type ExtensionType =
@@ -43,6 +44,10 @@
       icon?: string;
       logo?: string;
       tags?: string[];
+      /** What it ships; `placeOf` reads these to know where it is used. */
+      office?: string;
+      agents?: string[];
+      frontend?: { officeTabs?: unknown[] };
       dependencies?: string[];
       permissions?: string[];
       pricing?: { amount_cents: number; currency: string; model: string };
@@ -102,6 +107,11 @@
   /** Sort for the skills shelf. Category is the default now that it means something. */
   let skillSort: 'category' | 'name' | 'source' = 'category';
   let filterStatus: ExtensionStatus | '' = '';
+  /** Installed tab: show only what is used in this place. */
+  let filterPlace: ExtensionPlace | '' = '';
+  /** Installed sections the user opened past their first cards. */
+  let openPlaces: Partial<Record<ExtensionPlace, boolean>> = {};
+  const PLACE_CAP = 12;
 
   let selected: ExtensionItem | null = null;
 
@@ -283,6 +293,8 @@
     sourceLabel: string;
     /** Which editions activate it; both when the manifest says nothing. */
     audience: Audience[];
+    /** Where it is used: office, agents, connection, app, system or look. */
+    place: ExtensionPlace;
   }
 
   let tab: Tab = 'discover';
@@ -674,6 +686,7 @@
       category: e.manifest.category ?? '',
       sourceLabel: repoLabelFor(e),
       audience: audienceOfManifest(e.manifest),
+      place: placeOf(e.manifest.type, e.slug, e.manifest),
     };
   }
 
@@ -715,6 +728,7 @@
       category: x.manifest?.category ?? '',
       sourceLabel: '',
       audience: audienceOfManifest(x.manifest),
+      place: placeOf(x.type, x.slug, x.manifest),
     };
   }
 
@@ -801,6 +815,19 @@
    */
   $: gridCards = tab === 'discover' ? freeCards : cards;
 
+  /** Installed cards per place, before the place filter: what the chips count. */
+  $: placeCounts = (() => {
+    const out: Partial<Record<ExtensionPlace, number>> = {};
+    if (tab === 'installed') for (const vm of cards) out[vm.place] = (out[vm.place] ?? 0) + 1;
+    return out;
+  })();
+  /** Once the user narrows the list, every match shows: nothing hides behind "show all". */
+  $: narrowed = !!(search || filterType || filterStatus || filterPlace || priceFilter);
+  $: installedSections =
+    tab === 'installed'
+      ? placeSections(filterPlace ? cards.filter((vm) => vm.place === filterPlace) : cards, openPlaces, narrowed ? 0 : PLACE_CAP)
+      : [];
+
   /**
    * What the grid iterates: section headers interleaved with cards.
    *
@@ -810,9 +837,20 @@
    * is worth it to draw a heading. Headers span the full grid row.
    */
   $: renderList =
-    tab === 'discover' && discoverKind === 'skill'
+    tab === 'installed'
+      ? installedSections.flatMap((s) => [
+          {
+            kind: 'head' as const, key: `head:${s.place}`, n: s.total, place: s.place,
+            label: $t(`ui.place.${s.place}`), hint: $t(`ui.place.${s.place}Hint`),
+          },
+          ...s.cards.map((vm) => ({ kind: 'card' as const, key: vm.key, vm })),
+          ...(s.cards.length < s.total || (openPlaces[s.place] && !narrowed && s.total > PLACE_CAP)
+            ? [{ kind: 'more' as const, key: `more:${s.place}`, place: s.place, n: s.total, open: !!openPlaces[s.place] }]
+            : []),
+        ])
+    : tab === 'discover' && discoverKind === 'skill'
       ? skillSections.flatMap((s) => [
-          ...(s.label ? [{ kind: 'head' as const, key: `head:${s.key}`, label: s.label, n: s.cards.length }] : []),
+          ...(s.label ? [{ kind: 'head' as const, key: `head:${s.key}`, label: s.label, n: s.cards.length, hint: '', place: null }] : []),
           ...s.cards.map((vm) => ({ kind: 'card' as const, key: vm.key, vm })),
         ])
       : gridCards.map((vm) => ({ kind: 'card' as const, key: vm.key, vm }));
@@ -1249,7 +1287,7 @@
     typeMenuOpen = false;
     // Status only means something for installed things; drop it on the way out
     // so Discover doesn't silently hide everything.
-    if (next !== 'installed') filterStatus = '';
+    if (next !== 'installed') { filterStatus = ''; filterPlace = ''; }
     void refetchActive();
   }
 
@@ -1280,12 +1318,13 @@
     search = '';
     filterType = '';
     filterStatus = '';
+    filterPlace = '';
     priceFilter = '';
     audienceFilter = editionMode;
     void refetchActive();
   }
 
-  $: filtersActive = !!(search || filterType || filterStatus || priceFilter || (tab === 'discover' && audienceFilter !== editionMode));
+  $: filtersActive = !!(search || filterType || filterStatus || filterPlace || priceFilter || (tab === 'discover' && audienceFilter !== editionMode));
 
   // ── WhatsApp panel ─────────────────────────────────────────────────
   // Beyond the pairing QR, this drawer also surfaces:
@@ -2191,14 +2230,36 @@
     </header>
   {/if}
 
+  {#if tab === 'installed' && cards.length > 0}
+    <div class="places anim d1" role="group" aria-label={$t('ui.place.title')}>
+      <button class="place" class:place-on={filterPlace === ''} aria-pressed={filterPlace === ''} on:click={() => (filterPlace = '')}>
+        {$t('ui.all')} <span class="place-n">{cards.length}</span>
+      </button>
+      {#each PLACES.filter((p) => placeCounts[p] || filterPlace === p) as p (p)}
+        <button
+          class="place" class:place-on={filterPlace === p} aria-pressed={filterPlace === p}
+          on:click={() => (filterPlace = filterPlace === p ? '' : p)}
+        >
+          <span aria-hidden="true">{PLACE_ICON[p]}</span> {$t(`ui.place.${p}`)} <span class="place-n">{placeCounts[p] ?? 0}</span>
+        </button>
+      {/each}
+    </div>
+  {/if}
+
   <div class="grid anim d1">
     {#each renderList as row (row.key)}
     {#if row.kind === 'head'}
       <h3 class="grid-sec">
+        {#if row.place}<span class="grid-sec-icon" aria-hidden="true">{PLACE_ICON[row.place]}</span>{/if}
         <span class="grid-sec-name">{row.label}</span>
         <span class="grid-sec-n">{row.n}</span>
+        {#if row.hint}<span class="grid-sec-hint">{row.hint}</span>{/if}
         <span class="grid-sec-rule" aria-hidden="true"></span>
       </h3>
+    {:else if row.kind === 'more'}
+      <button class="grid-more" aria-expanded={row.open} on:click={() => (openPlaces = { ...openPlaces, [row.place]: !row.open })}>
+        {row.open ? $t('ui.place.less') : $t('ui.place.all').replace('{n}', String(row.n))}
+      </button>
     {:else}
       {@const vm = row.vm}
       {@const meta = metaOf(vm.type)}
@@ -4758,6 +4819,28 @@
     border-radius: 4px; padding: 0 5px;
   }
   .grid-sec-rule { flex: 1; height: 1px; background: var(--border); }
+  .grid-sec-icon { font-size: 14px; }
+  .grid-sec-hint { font-size: 13px; font-weight: 400; color: var(--text-2); letter-spacing: 0; }
+  .grid-more {
+    grid-column: 1 / -1; justify-self: start;
+    background: var(--surface-1); color: var(--text-1);
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 7px 14px; font-size: 13px; cursor: pointer;
+  }
+  .grid-more:hover { background: var(--surface-2); }
+
+  /* ── Where it is used: the Installed tab's own filter ───────────── */
+  .places { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  .place {
+    display: inline-flex; align-items: center; gap: 7px;
+    background: var(--surface-1); color: var(--text-2);
+    border: 1px solid var(--border); border-radius: 999px;
+    padding: 7px 14px; font-size: 13px; cursor: pointer;
+    transition: color .15s, background .15s, border-color .15s;
+  }
+  .place:hover { color: var(--text-1); }
+  .place-on { background: var(--surface-3); color: var(--text-1); font-weight: 600; border-color: color-mix(in srgb, var(--gold) 45%, var(--border)); }
+  .place-n { font-family: var(--font-mono, monospace); font-size: 11px; color: var(--gold); }
 
   /* ── Suggested repos ────────────────────────────────────────────── */
   .addrepo-known { margin-top: 18px; }
