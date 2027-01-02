@@ -6,6 +6,8 @@
 		kind?: string | null;
 		/** The extension that created it, if any. */
 		source_extension_id?: string;
+		/** The ones the user added to it. */
+		linked_extension_ids?: string[];
 		description?: string;
 		repo_isolation?: string;
 		home_repo_path?: string;
@@ -22,6 +24,7 @@
 
 <script lang="ts">
 	import OfficeProjects from './OfficeProjects.svelte';
+	import OfficeExtensions from './OfficeExtensions.svelte';
 	import OfficeQuestions from './OfficeQuestions.svelte';
 	import OfficeAuditCard from './OfficeAuditCard.svelte';
 	import OfficeToday from './OfficeToday.svelte';
@@ -321,10 +324,12 @@
 	// Kinds installed extensions declare (their own building in 3D) keep their id.
 	$: extKinds = $extWorlds.flatMap((w) => w.kinds.map((k) => k.id));
 	$: kind = office?.kind && extKinds.includes(office.kind) ? office.kind : officeKindOf(office);
+	/** The extension that created the office, then the ones added to it. */
+	$: ownExtensions = [office?.source_extension_id ?? '', ...(office?.linked_extension_ids ?? [])].filter(Boolean);
 	/** What extensions add for this kind of office: its work lives in the modal, not on a page of its own. */
-	$: extTabs = office ? tabsForKind($extOfficeTabs, kind, $locale, office.source_extension_id) : [];
-	/** The dashboard of the extension that created the office, when it has a page of its own. */
-	$: ownPage = office?.source_extension_id ? $extPages.find((p) => p.extensionId === office.source_extension_id) : undefined;
+	$: extTabs = office ? tabsForKind($extOfficeTabs, kind, $locale, ownExtensions) : [];
+	/** The dashboard of the first of them that has a page of its own. */
+	$: ownPage = ownExtensions.map((id) => $extPages.find((p) => p.extensionId === id)).find(Boolean);
 	// An office with extension tabs opens on the first one, unless its panels or its questions claim it first.
 	$: kindLabel = (k: string) => extensionKindLabel(k, $locale) ?? $t(`office.kind.${k}`);
 	$: nameTaken = !!office && name.trim().toLowerCase() !== office.name.trim().toLowerCase()
@@ -805,6 +810,10 @@
 		<section class="ol-card op-card" style="--oc:#60A5FA">
 			<h3 class="ol-h">{$t('office.panel.tab_projects')}</h3>
 			<OfficeProjects flowId={office.id} leadId={agents.find((a) => a.lead)?.id ?? null} />
+		</section>
+		<section class="ol-card op-card" style="--oc:#818CF8">
+			<h3 class="ol-h">{$t('office.ext.title')}</h3>
+			<OfficeExtensions flowId={office.id} owner={office.source_extension_id ?? ''} linked={office.linked_extension_ids ?? []} on:changed={() => dispatch('changed')} />
 		</section>
 		</div>
 		<div class="op-set-col">

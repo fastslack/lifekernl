@@ -1258,6 +1258,21 @@ export const agentsMigrations: Migration[] = [
       );
     `,
   },
+  {
+    // Extensions the operator added to an office (flows-service.ts). The one
+    // that created it stays in agent_flows.source_extension_id. A row outlives
+    // an uninstall, so installing the extension again brings the link back.
+    version: 71,
+    sql: `
+      CREATE TABLE IF NOT EXISTS agent_flow_extensions (
+        flow_id      TEXT NOT NULL REFERENCES agent_flows(id) ON DELETE CASCADE,
+        extension_id TEXT NOT NULL,
+        created_at   TEXT NOT NULL,
+        PRIMARY KEY (flow_id, extension_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_flow_extensions_extension ON agent_flow_extensions(extension_id);
+    `,
+  },
   // NOTE: versions 38-40 were rename/back-compat migrations for the themed
   // Spanish naming scheme. They are gone — the neutral names are seeded
   // directly (ranks-seeder.ts, top-agent-seeder.ts), so a fresh install is
@@ -1266,5 +1281,5 @@ export const agentsMigrations: Migration[] = [
   //
   // NOTE: versions 61 and 62 are burned too. They belonged to a learning
   // import from other instances that was removed before any release; a dev
-  // DB may have recorded them. The next migration is 71.
+  // DB may have recorded them. The next migration is 72.
 ];

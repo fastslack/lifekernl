@@ -158,6 +158,7 @@ export async function loadExtensions(args: {
     },
     language: ctx.config.language,
   });
+  await extensionsModule.service.installMissingOffices();
 
   // 3b. Re-register dynamically-installed llm-provider extensions (built-ins are
   //     registered statically in initRegistries). Mirrors the install-time path

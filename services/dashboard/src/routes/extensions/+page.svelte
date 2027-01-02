@@ -35,6 +35,8 @@
     /** Null for free extensions. Present for paid ones whether licensed or
      *  not, so the card can say which feature a locked row is waiting on. */
     entitlement: { required_feature: string; licensed: boolean } | null;
+    /** Offices it created or was added to. */
+    offices?: Array<{ id: string; name: string }>;
     manifest: {
       description?: string;
       author?: string;
@@ -295,6 +297,7 @@
     audience: Audience[];
     /** Where it is used: office, agents, connection, app, system or look. */
     place: ExtensionPlace;
+    offices: Array<{ id: string; name: string }>;
   }
 
   let tab: Tab = 'discover';
@@ -687,6 +690,7 @@
       sourceLabel: repoLabelFor(e),
       audience: audienceOfManifest(e.manifest),
       place: placeOf(e.manifest.type, e.slug, e.manifest),
+      offices: [],
     };
   }
 
@@ -728,7 +732,8 @@
       category: x.manifest?.category ?? '',
       sourceLabel: '',
       audience: audienceOfManifest(x.manifest),
-      place: placeOf(x.type, x.slug, x.manifest),
+      place: x.offices?.length ? 'office' : placeOf(x.type, x.slug, x.manifest),
+      offices: x.offices ?? [],
     };
   }
 
@@ -1142,7 +1147,7 @@
   async function doUninstall(id: string, name: string): Promise<void> {
     if (!(await confirm({
       title: `Uninstall "${name}"?`,
-      body: 'The extension and its files will be deleted from this kernel.',
+      body: $t('ui.extUninstallBody'),
       danger: true,
       confirmLabel: 'Uninstall',
       typeToConfirm: name,
@@ -2320,6 +2325,11 @@
 
           <p class="card-desc">{vm.description || '(no description)'}</p>
         </button>
+        {#if vm.offices.length}
+          <div class="card-offices">
+            {#each vm.offices as o (o.id)}<a href="/agents-flow?view=offices&office={encodeURIComponent(o.id)}">🏢 {o.name}</a>{/each}
+          </div>
+        {/if}
 
         <!-- A paid extension that installed cleanly but has no licence looks
              identical to a working one: the card is there, the version is
@@ -4819,6 +4829,9 @@
     border-radius: 4px; padding: 0 5px;
   }
   .grid-sec-rule { flex: 1; height: 1px; background: var(--border); }
+  .card-offices { display: flex; flex-wrap: wrap; gap: 6px; }
+  .card-offices a { font-size: 12.5px; color: var(--text-1); text-decoration: none; background: var(--surface-2); border-radius: 6px; padding: 3px 8px; }
+  .card-offices a:hover { background: var(--surface-3); }
   .grid-sec-icon { font-size: 14px; }
   .grid-sec-hint { font-size: 13px; font-weight: 400; color: var(--text-2); letter-spacing: 0; }
   .grid-more {

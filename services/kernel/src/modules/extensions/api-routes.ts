@@ -62,6 +62,7 @@ export function registerExtensionsRoutes(
     // the UI showed a healthy-looking card whose tools simply did not exist.
     // Nothing named the missing feature, and nothing pointed at
     // /settings/license, which is the page that fixes it.
+    const offices = service.officesByExtension();
     const items = rows.map((r) => {
       const manifest = safeJson<unknown>(r.manifest_json, null);
       const paid = manifest ? isPaidExtension(manifest as EntitlementManifest) : false;
@@ -76,6 +77,7 @@ export function registerExtensionsRoutes(
         entitlement: feature
           ? { required_feature: feature, licensed: service.hasLicense(feature) }
           : null,
+        offices: offices.get(r.id) ?? [],
       };
     });
 

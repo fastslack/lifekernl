@@ -565,6 +565,9 @@
     runningIds: effectiveRunning,
     lastRunStatus: latestRunStatus(graphData?.recentRuns ?? []),
   });
+  // /agents-flow?office=<id> opens that office's window (the Extensions page links here).
+  let officeFromUrl = '';
+  $: { const q = $page.url.searchParams.get('office') ?? ''; if (q !== officeFromUrl && dataLoaded) { officeFromUrl = q; if (q) openPanel(q); } }
   $: panelOffice = panelOfficeId ? (activeFlows.find((f) => f.id === panelOfficeId) ?? null) : null;
   $: panelAgents = panelOfficeId ? (railModel.offices.find((o) => o.id === panelOfficeId)?.agents ?? []) : [];
   $: inactiveAgentIds = agents.filter((a) => a.active !== 1).map((a) => a.id);
